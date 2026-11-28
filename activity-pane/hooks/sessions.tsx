@@ -24,6 +24,7 @@ const ACTIONS_WIDTH = '⧉ ✗ stop?'.length
 
 const agents = atom({ plugin: 'activity-pane', key: 'agents' } as const, [])
 const pendingStop = atom({ plugin: 'activity-pane', key: 'pendingStop' } as const, null)
+const openPopup = atom({ plugin: 'activity-pane', key: 'openPopup' } as const, null)
 const isDoneShown = atom({ plugin: 'activity-pane', key: 'isDoneShown' } as const, false)
 const picked = atom({ plugin: 'activity-pane', key: 'picked' } as const, null)
 
@@ -81,7 +82,10 @@ async function shownPane($: EngineInterface): Promise<string | undefined> {
 
 export async function closeOthers($: EngineInterface, id: string): Promise<void> {
   for (const one of await $.ui.panes().catch(() => [])) {
-    if (one.id !== id) await $.ui.close({ id: one.id })
+    if (one.id !== id) {
+      await $.ui.close({ id: one.id })
+      await popupClosed($, one.id)
+    }
   }
 }
 
@@ -90,10 +94,13 @@ async function togglePopup($: EngineInterface, key: string): Promise<void> {
   if (!popup) return
   if ((await shownPane($)) === popup.id) {
     await $.ui.close({ id: popup.id })
+    await popupClosed($, popup.id)
     return
   }
   await closeOthers($, popup.id)
+  await update($, pendingStop, () => null)
   await $.ui.open({ id: popup.id, title: popup.title, focus: true, closeOnEscape: true, ...(popup.rows ? { rows: popup.rows } : {}) })
+  await update($, openPopup, () => popup.id)
   if (key === 'sessions') void loadAgents($, true)
 }
 
@@ -156,7 +163,7 @@ export async function withRowButtons<T extends RenderChildren>($: EngineInterfac
   const segments = await layout($)
   if (segments.length === 0) return line
   const { Box, Button, Text } = $.ui.resolve(e)
-  const shown = await shownPane($)
+  const shown = await read($, openPopup)
   const menu = Object.keys(POPUPS).find(key => POPUPS[key]!.id === shown)
 
   return (
@@ -385,4 +392,9 @@ export function titled(ui: { Box: any; Text: any }, title: string, width: number
       {body}
     </Box>
   )
+}
+
+export async function popupClosed($: EngineInterface, id: string): Promise<void> {
+  if ((await read($, openPopup)) === id) await update($, openPopup, () => null)
+  if (id === PANE) await update($, pendingStop, () => null)
 }

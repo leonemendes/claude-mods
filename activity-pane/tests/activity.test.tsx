@@ -588,7 +588,7 @@ function rowLayout(on: any) {
   on('env.get', () => ({ value: '/home/u' }))
   on('fs.read', (_: unknown, e: any) =>
     String(e.path).includes('footer-layout')
-      ? { value: JSON.stringify({ rows: [{ top: 0, col: 0, keys: ['model'], text: 'Opus 5.5 · high' }, { top: 2, col: 0, keys: ['ctx'], text: 'ctx 24%' }] }) }
+      ? { value: JSON.stringify({ rows: [{ top: 0, col: 0, keys: ['model'], text: 'Opus 5.5 · high' }, { top: 0, col: 18, keys: ['sessions'], text: '▶ 1 · ? 1' }, { top: 2, col: 0, keys: ['ctx'], text: 'ctx 24%' }] }) }
       : { value: '' },
   )
 }
@@ -734,4 +734,38 @@ test('the links choice saved in the store comes back in a new session', async ($
   const ui = await $.ui.mount(PR_PANE)
   expect((await ui.find({ type: 'Text', text: '[github]' }))?.text).toBe('[github]')
   await ui.unmount()
+})
+
+test('closing a popup clears its status line highlight and disarms a pending ✗ stop?', async ($, on) => {
+  const opened: any[] = []
+  base(on, opened)
+  const argvs: string[][] = []
+  sessionFakes(on, argvs, [])
+  rowLayout(on)
+  let closedAt = -1
+  const shown = () => (opened.length > 0 && closedAt !== opened.length ? opened.at(-1).id : null)
+  on('ui.panes', () => ({ value: shown() ? [{ id: shown(), title: shown(), isShown: true, isFocused: true, isPlaced: true }] : [] }))
+  on('ui.close', (_: unknown, e: any) => (e.id === shown() && (closedAt = opened.length), { value: undefined }))
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await new Promise(resolve => (globalThis as any).setTimeout(resolve, 20))
+  const footer = await $.ui.mount({ plugin: 'activity-pane', component: 'SessionMode', surface: 'terminal', props: { modes: [] }, viewport: { columns: 100, rows: 40 } } as never)
+  const highlight = async () => {
+    const button = (await footer.find({ type: 'Button', key: 'row:model' } as never)) as any
+    return (button?.children ?? []).find((one: any) => one.type === 'Text')?.props?.color
+  }
+
+  await footer.press({ key: 'row:model' })
+  expect(await highlight()).toBe('suggestion')
+  await footer.press({ key: 'row:model' })
+  expect(await highlight()).toBeUndefined()
+
+  await footer.press({ key: 'row:sessions' })
+  const pane = await $.ui.mount(SESSIONS)
+  await pane.press({ key: 'stop:aaaaaaaa' })
+  expect((await pane.find({ type: 'Button', text: /stop\?/ }))?.text).toBe('✗ stop?')
+  await footer.press({ key: 'row:sessions' })
+  expect(await pane.find({ type: 'Button', text: /stop\?/ })).toBeUndefined()
+  expect(argvs.flat()).not.toContain('stop')
+  await pane.unmount()
+  await footer.unmount()
 })

@@ -9,7 +9,7 @@ import { buildDiff } from './diff'
 import type { Block } from './blocks'
 import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
 import { replyIcon } from './icon'
-import { closeOthers, hover, sessions, startSessions, titled, withRowButtons } from './sessions'
+import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons } from './sessions'
 import { fetchStatus, lineCounts, statusColor } from './prs'
 
 const PANE = 'activity'
@@ -327,6 +327,7 @@ export const register: Register = on => {
 
   on('ui.close', async ($, e, next) => {
     const closed = await next(e)
+    await popupClosed($, e.id)
     if (e.id === PANE || e.id === PR_PANE) {
       await syncFooter($)
     }
