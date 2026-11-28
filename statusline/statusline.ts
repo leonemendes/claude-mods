@@ -183,7 +183,7 @@ function writeLayout(out: string[]): void {
   const ctx = input.context_window?.used_percentage;
   const rows: Row[] = [
     { top: 1, col: 0, keys: BUTTONS },
-    ...clickable(out[0] ?? "", 0, [["model", modelName], ["effort", effortText], ["sessions", sessions.join(" · ")]]),
+    ...clickable(out[0] ?? "", 0, [["model", `${modelName} · ${effortText}`], ["sessions", sessions.join(" · ")]]),
     ...clickable(out[2] ?? "", 2, [["ctx", ctx != null ? `ctx ${Math.round(ctx)}%` : ""]]),
   ];
   try {

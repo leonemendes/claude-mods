@@ -149,11 +149,14 @@ test('a plain Run sends nothing until Send to Claude is pressed', async ($, on) 
   await msg.unmount()
 })
 
-test('only PRs created in the session are listed, a press opens its Graphite page, and ⧉ copies one link or all of them', async ($, on) => {
+test('only PRs created in the session are listed, a press opens its Graphite page, ⧉ copies one link or all, and the links switch picks Graphite or GitHub', async ($, on) => {
   base(on)
   const copied: string[] = []
   on('ui.copy', (_: unknown, e: any) => (copied.push(e.text), { value: { isCopied: true } }))
   on('ui.toast', () => ({ value: undefined }))
+  const saved: unknown[] = []
+  on('store.get', () => ({ value: null }))
+  on('store.set', (_: unknown, e: any) => (saved.push(e.value), { value: undefined }))
   const outputs: Record<string, string> = {
     'gh pr create --fill': 'https://github.com/acme/app/pull/42\n',
     'gh pr view 9': 'https://github.com/acme/app/pull/9',
@@ -170,12 +173,17 @@ test('only PRs created in the session are listed, a press opens its Graphite pag
 
   const ui = await $.ui.mount(PR_PANE)
   const rows = await ui.findAll({ type: 'Button' })
-  expect(rows.map((one: any) => one.text)).toEqual(['⧉ Copy all', 'acme/app#42', '⧉', 'acme/app#43', '⧉'])
+  expect(rows.map((one: any) => one.text)).toEqual(['[graphite]', 'github', '⧉ Copy all', 'acme/app#42', '⧉', 'acme/app#43', '⧉'])
   await ui.press({ key: 'pr:acme/app#43' })
   expect(argvs.at(-1)).toEqual(['open', 'https://app.graphite.com/github/pr/acme/app/43'])
   await ui.press({ key: 'copy:acme/app#42' })
   await ui.press({ key: 'pr-copy-all' })
   expect(copied).toEqual(['https://app.graphite.com/github/pr/acme/app/42', 'https://app.graphite.com/github/pr/acme/app/42\nhttps://app.graphite.com/github/pr/acme/app/43'])
+  await ui.press({ key: 'host:github' })
+  expect(saved).toEqual(['github'])
+  expect((await ui.find({ type: 'Text', text: '[github]' }))?.text).toBe('[github]')
+  await ui.press({ key: 'copy:acme/app#43' })
+  expect(copied.at(-1)).toBe('https://github.com/acme/app/pull/43')
   await ui.unmount()
 
 })
@@ -577,14 +585,14 @@ function rowLayout(on: any) {
   on('env.get', () => ({ value: '/home/u' }))
   on('fs.read', (_: unknown, e: any) =>
     String(e.path).includes('footer-layout')
-      ? { value: JSON.stringify({ rows: [{ top: 0, col: 0, keys: ['model'], text: 'Opus 5.5' }, { top: 0, col: 11, keys: ['effort'], text: 'high' }, { top: 2, col: 0, keys: ['ctx'], text: 'ctx 24%' }] }) }
+      ? { value: JSON.stringify({ rows: [{ top: 0, col: 0, keys: ['model'], text: 'Opus 5.5 · high' }, { top: 2, col: 0, keys: ['ctx'], text: 'ctx 24%' }] }) }
       : { value: '' },
   )
 }
 
 const POPUP = (requestId: string) => ({ ...PANE, requestId, props: { ...PANE.props, title: requestId } }) as never
 
-test('model and effort open their own small pane, and a pick runs the command and closes that pane', async ($, on) => {
+test('model and effort share one popup from one status item, and picks run their commands and keep it open', async ($, on) => {
   const opened: any[] = []
   const closed: any[] = []
   base(on, opened)
@@ -594,25 +602,24 @@ test('model and effort open their own small pane, and a pick runs the command an
   on('ui.close', (_: unknown, e: any) => (closed.push(e), { value: undefined }))
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   const footer = await $.ui.mount({ plugin: 'activity-pane', component: 'SessionMode', surface: 'terminal', props: { modes: [] }, viewport: { columns: 100, rows: 40 } } as never)
+  expect((await footer.find({ type: 'Button', key: 'row:model' } as never))?.text).toBe('Opus 5.5 · high')
+  expect(await footer.find({ type: 'Button', key: 'row:effort' } as never)).toBeUndefined()
 
   await footer.press({ key: 'row:model' })
-  expect(opened.at(-1)).toMatchObject({ id: 'model', rows: 2, closeOnEscape: true })
-  const model = await $.ui.mount(POPUP('model'))
-  expect((await model.find({ type: 'Text', text: '[opus]' }))?.text).toBe('[opus]')
-  await model.press({ key: 'model:sonnet' })
-  expect(closed.at(-1)).toMatchObject({ id: 'model' })
-  await model.unmount()
-
-  await footer.press({ key: 'row:effort' })
-  expect(opened.at(-1)).toMatchObject({ id: 'effort', rows: 2 })
-  const effort = await $.ui.mount(POPUP('effort'))
-  expect((await effort.find({ type: 'Text', text: '[high]' }))?.text).toBe('[high]')
-  await effort.press({ key: 'effort:xhigh' })
+  expect(opened.at(-1)).toMatchObject({ id: 'model', rows: 3, closeOnEscape: true })
+  const popup = await $.ui.mount(POPUP('model'))
+  expect((await popup.find({ type: 'Text', text: '[opus]' }))?.text).toBe('[opus]')
+  expect((await popup.find({ type: 'Text', text: '[high]' }))?.text).toBe('[high]')
+  await popup.press({ key: 'model:sonnet' })
+  await popup.press({ key: 'effort:xhigh' })
   expect(commands).toEqual([
     { command: 'model', args: 'sonnet' },
     { command: 'effort', args: 'xhigh' },
   ])
-  await effort.unmount()
+  expect(closed.filter(one => one.id === 'model')).toEqual([])
+  expect((await popup.find({ type: 'Text', text: '[sonnet]' }))?.text).toBe('[sonnet]')
+  expect((await popup.find({ type: 'Text', text: '[xhigh]' }))?.text).toBe('[xhigh]')
+  await popup.unmount()
   await footer.unmount()
 })
 
@@ -632,8 +639,7 @@ test('ctx opens a Context pane with the /context squares, a legend line per cate
   const texts = (await pane.findAll({ type: 'Text' })).map((one: any) => String(one.text))
   expect(texts.some(text => text.includes('Messages: 30k tokens'))).toBe(true)
   expect(texts).toContain('⛀ ')
-  expect(texts).toContain('  claude-opus-5-5 · 33k/200k tokens (17%)')
-  expect(texts).toContain('Context')
+  expect(texts.some(text => text.includes(' c o n t e x t · claude-opus-5-5 · 33k/200k tokens (17%) '))).toBe(true)
   expect(await pane.find({ type: 'Button' })).toBeUndefined()
   await pane.unmount()
   await footer.unmount()
@@ -700,16 +706,29 @@ test('opening any popup closes the mod\'s other panes first, so one replaces the
   await footer.unmount()
 })
 
-test('every popup starts with its title rule, sized to the pane body', async ($, on) => {
+test('every popup starts with a centered title rule, like the Compass pane', async ($, on) => {
   base(on)
   sessionFakes(on, [], [])
   on('fs.read', () => ({ value: '' }))
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  for (const [requestId, title] of [['model', 'Model'], ['effort', 'Effort'], ['sessions', 'Sessions'], ['activity', 'Files'], ['prs', 'PRs']] as const) {
+  for (const [requestId, title] of [['model', 'Model'], ['sessions', 'Sessions'], ['activity', 'Files'], ['prs', 'PRs']] as const) {
     const ui = await $.ui.mount(POPUP(requestId))
     const texts = (await ui.findAll({ type: 'Text' })).map((one: any) => String(one.text))
-    expect(texts).toContain(title)
-    expect(texts).toContain(` ${'─'.repeat(60 - title.length - 3)}`)
+    const label = title.toLowerCase().split('').join(' ')
+    const side = 60 - 1 - label.length - 2
+    expect(texts).toContain(`${'─'.repeat(Math.floor(side / 2))} ${label} ${'─'.repeat(side - Math.floor(side / 2))}`)
     await ui.unmount()
   }
+})
+
+test('the links choice saved in the store comes back in a new session', async ($, on) => {
+  base(on)
+  on('store.get', (_: unknown, e: any) => ({ value: e.key === 'linkHost' ? 'github' : null }))
+  on('tool.call', () => ({ result: {}, text: 'https://github.com/acme/app/pull/7\n' }))
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'gh pr create --fill' })
+  await new Promise(resolve => (globalThis as any).setTimeout(resolve, 20))
+  const ui = await $.ui.mount(PR_PANE)
+  expect((await ui.find({ type: 'Text', text: '[github]' }))?.text).toBe('[github]')
+  await ui.unmount()
 })

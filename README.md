@@ -4,7 +4,7 @@ Mods for Claude Code in the terminal.
 
 | Mod | What it does |
 | --- | --- |
-| `activity-pane` | `Files ›` and `PRs ›` buttons under the status line: the files changed with their added and removed lines and a diff for each, and the PRs of the session with their checks and review. The status line's model, effort, session counts and `ctx` open small popups: pick a model or an effort, see your background sessions and stop one, or see the context window as `/context` draws it. One popup at a time, each with a title line; Esc closes it. Each reply starts with an icon: `▸` progress, `?` a question for you, `✓` a result, `✗` a failure. In replies: `▶ Run` under each bash block, `▶ Run → Claude` to run it and send the output to the model, Mermaid drawn as ASCII, tables redrawn to fit, and copy buttons. A footer file for the status line with today's meetings (Google Calendar connector). |
+| `activity-pane` | `Files ›` and `PRs ›` buttons under the status line: the files changed with their added and removed lines and a diff for each, and the PRs of the session with their checks and review. The status line's model and effort, session counts and `ctx` open small popups: pick a model and an effort, see your background sessions and stop one, or see the context window as `/context` draws it. One popup at a time, each with a centered title; Esc closes it. Each reply starts with an icon: `▸` progress, `?` a question for you, `✓` a result, `✗` a failure. In replies: `▶ Run` under each bash block, `▶ Run → Claude` to run it and send the output to the model, Mermaid drawn as ASCII, tables redrawn to fit, and copy buttons. A footer file for the status line with today's meetings (Google Calendar connector). |
 | `statusline` | A status line script for the lower bar, see [Status line](#status-line). |
 | `job-tags` | Puts a category (code, review, data, meeting, research, general) before each background job's name, from its first prompt, and names the job again after `/clear`. |
 
@@ -18,7 +18,7 @@ Mods for Claude Code in the terminal.
 
 ### activity-pane: Files and PRs
 
-`Files 3 ›` opens the files changed in the session, with added and removed lines in one column at the right; a long path keeps its file name and drops leading folders as `…/`. A file opens its diff. `PRs 1 ›` opens the PRs of the session with their lines, checks (`✔`, `7/9` running, `✗` failing) and review, colored by status; a PR opens on Graphite. `⧉` copies its Graphite link, `⧉ Copy all` every link, one per line.
+`Files 3 ›` opens the files changed in the session, with added and removed lines in one column at the right; a long path keeps its file name and drops leading folders as `…/`. A file opens its diff. `PRs 1 ›` opens the PRs of the session with their lines, checks (`✔`, `7/9` running, `✗` failing) and review, colored by status; a PR opens on Graphite. `⧉` copies its link, `⧉ Copy all` every link, one per line; the `links` switch picks Graphite or GitHub links and is kept for the next sessions.
 
 ![activity-pane: the Files button opens the changed files with line counts, then a diff, then the PRs pane with checks and review](demos/activity-pane-files.svg)
 
@@ -28,11 +28,11 @@ The session counts on the status line (`▶` working, `?` waiting for you, `✓`
 
 ![activity-pane: the session counts open the Sessions pane, and ✗ stops a waiting session](demos/activity-pane-sessions.svg)
 
-### activity-pane: Model, Effort and Context
+### activity-pane: Model and Context
 
-The model and the effort on the status line open a one-line popup that runs `/model` or `/effort`. `ctx` opens the context window as `/context` draws it: its squares, and a line per category with tokens and share.
+The model and effort on the status line are one button. It opens a popup with a row for each: a pick runs `/model` or `/effort` and the popup stays open, so you can set both. `ctx` opens the context window as `/context` draws it: its squares, and a line per category with tokens and share. Each popup has a centered title line.
 
-![activity-pane: the model popup switches to sonnet, the effort popup to xhigh, then ctx shows the context grid](demos/activity-pane-popups.svg)
+![activity-pane: the model popup switches to sonnet and xhigh, then ctx shows the context grid](demos/activity-pane-popups.svg)
 
 ### activity-pane: reply icons
 

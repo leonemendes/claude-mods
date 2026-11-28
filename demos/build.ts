@@ -221,25 +221,28 @@ const padTo = (line: Line, cols: number): Line => [...line, s(" ".repeat(Math.ma
 
 function pane(title: string, body: Line[], cols: number, subtitle = ""): Line[] {
   const inner = cols - 4;
-  const head = subtitle ? [s(title, { b: true }), s(`  ${subtitle}`)] : [s(title, { b: true })];
-  const rule = s(` ${"─".repeat(Math.max(0, inner - width(head) - 1))}`, { d: true });
+  const label = [title.toLowerCase().split("").join(" "), ...(subtitle ? [subtitle] : [])].join(" · ");
+  const side = Math.max(0, inner - 1 - label.length - 2);
+  const left = Math.floor(side / 2);
+  const rule = s(`${"─".repeat(left)} ${label} ${"─".repeat(side - left)}`, { d: true });
   const row = (line: Line): Line => [s("│ ", { c: C.border }), ...padTo(line, inner), s(" │", { c: C.border })];
 
   return [
     L(s(`╭${"─".repeat(cols - 5)}`, { c: C.border }), s(" × ", { d: true }), s("╮", { c: C.border })),
-    row([...head, rule]),
+    row([rule]),
     ...body.map(row),
     L(s(`╰${"─".repeat(cols - 2)}╯`, { c: C.border })),
   ];
 }
 
-type Pressed = "model" | "effort" | "sessions" | "ctx" | "files" | "prs" | "";
+type Pressed = "model" | "sessions" | "ctx" | "files" | "prs" | "";
 const SEP_SPAN = s(" · ", { d: true });
 
 function statusRows(pressed: Pressed, model = "Opus 5.5", effort = "high"): Line[] {
   const item = (key: Pressed, text: string, style: Style = {}) => (pressed === key ? button(text, true) : s(text, style));
+  const modelItem = pressed === "model" ? [button(`${model} · ${effort}`, true)] : [s(model, { b: true }), SEP_SPAN, s(effort)];
   return [
-    L(s("  "), item("model", model, { b: true }), SEP_SPAN, item("effort", effort), SEP_SPAN, item("sessions", "▶ 1 · ? 2 · ✓ 3")),
+    L(s("  "), ...modelItem, SEP_SPAN, item("sessions", "▶ 1 · ? 2 · ✓ 3")),
     L(s("  "), item("files", "Files 3 ›", { c: C.blue }), s("  "), item("prs", "PRs 1 ›", { c: C.blue })),
     L(s("  "), item("ctx", "ctx 38%"), SEP_SPAN, s("session "), s("54%", { c: C.yellow }), SEP_SPAN, s("week "), s("83%", { c: C.red }), SEP_SPAN, s("$4.27")),
     L(s("  "), s("⏵⏵ auto mode on", { c: C.accent })),
@@ -318,7 +321,7 @@ function filesDemo(): Demo {
   ];
   const copyAt = (line: Line): Line => [...padTo(line, inner - 1), s("⧉", { c: C.blue })];
   const prs: Line[] = [
-    [...padTo([], inner - 10), s("⧉ Copy all", { c: C.blue })],
+    [...padTo(L(s("links", { d: true }), s("  "), s("[graphite]", { c: C.accent, b: true }), s("  "), s("github", { c: C.blue })), inner - 10), s("⧉ Copy all", { c: C.blue })],
     copyAt(L(s("#42 fix(auth): keep the next path after sign-in", { c: C.blue }), s(" +43 ", { c: C.green }), s("-13 ", { c: C.red }), s("✔ ", { c: C.green }), s("approved", { c: C.green }))),
     copyAt(L(s("#43 feat(auth): remember the last sign-in method", { c: C.blue }), s(" +88 ", { c: C.green }), s("-2 ", { c: C.red }), s("7/9 ", { c: C.yellow }), s("needs review", { d: true }))),
   ];
@@ -409,26 +412,28 @@ function popupsDemo(): Demo {
   const cols = 92;
   const rows = 17;
   const chat: Line[] = [claude("Which test runner should the new package use?", "question"), blank];
-  const choices = (options: string[], current: string, pressed = ""): Line =>
-    options.flatMap((one, i) => [...(i ? [s("  ")] : []), one === pressed ? button(one, true) : one === current ? s(`[${one}]`, { c: C.accent, b: true }) : s(one, { c: C.blue })]);
+  const choices = (kind: string, options: string[], current: string, pressed = ""): Line => [
+    s(kind.padEnd(6), { d: true }),
+    ...options.flatMap(one => [s("  "), one === pressed ? button(one, true) : one === current ? s(`[${one}]`, { c: C.accent, b: true }) : s(one, { c: C.blue })]),
+  ];
   const models = ["opus", "sonnet", "haiku", "fable"];
   const efforts = ["low", "medium", "high", "xhigh"];
-  const frame = (popup: Line[], pressed: Pressed, ms: number, model?: string, effort?: string): Frame => ({ lines: screen(chat, popup, cols, rows, pressed, model, effort), ms });
+  const popup = (model: string, effort: string, pressed = "") => pane("Model", [choices("model", models, model, pressed), choices("effort", efforts, effort, pressed)], cols);
+  const frame = (lines: Line[], pressed: Pressed, ms: number, model?: string, effort?: string): Frame => ({ lines: screen(chat, lines, cols, rows, pressed, model, effort), ms });
 
   return {
     name: "activity-pane-popups",
-    title: "activity-pane · Model, Effort and Context popups",
+    title: "activity-pane · Model and Context popups",
     cols,
     rows: rows + 7,
     frames: [
       frame([], "", 1200),
       frame([], "model", 500),
-      frame(pane("Model", [choices(models, "opus")], cols), "", 1400),
-      frame(pane("Model", [choices(models, "opus", "sonnet")], cols), "", 500),
-      frame([], "", 900, "Sonnet 5.5"),
-      frame([], "effort", 500, "Sonnet 5.5"),
-      frame(pane("Effort", [choices(efforts, "high")], cols), "", 1400, "Sonnet 5.5"),
-      frame(pane("Effort", [choices(efforts, "high", "xhigh")], cols), "", 500, "Sonnet 5.5"),
+      frame(popup("opus", "high"), "", 1400),
+      frame(popup("opus", "high", "sonnet"), "", 500),
+      frame(popup("sonnet", "high"), "", 900, "Sonnet 5.5"),
+      frame(popup("sonnet", "high", "xhigh"), "", 500, "Sonnet 5.5"),
+      frame(popup("sonnet", "xhigh"), "", 1400, "Sonnet 5.5", "xhigh"),
       frame([], "ctx", 600, "Sonnet 5.5", "xhigh"),
       frame(pane("Context", contextBody(), cols, "Sonnet 5.5 · 109k/200k tokens (55%)"), "", 4200, "Sonnet 5.5", "xhigh"),
     ],

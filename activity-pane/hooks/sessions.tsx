@@ -71,8 +71,7 @@ async function layout($: EngineInterface): Promise<Segment[]> {
 
 const POPUPS: Record<string, { id: string; title: string; rows?: number }> = {
   sessions: { id: PANE, title: TITLE },
-  model: { id: 'model', title: 'Model', rows: 2 },
-  effort: { id: 'effort', title: 'Effort', rows: 2 },
+  model: { id: 'model', title: 'Model', rows: 3 },
   ctx: { id: 'context', title: 'Context', rows: 14 },
 }
 
@@ -167,8 +166,8 @@ export async function withRowButtons<T extends RenderChildren>($: EngineInterfac
       {segments.map(one => (
         <Box position="absolute" top={one.top} left={slotLeft(one, columns, e.props.modes)} width={[...one.text!].length}>
           <Button key={`row:${one.keys[0]}`} plain hover={hover(`row:${one.keys[0]}`)} onPress={() => pressRow($, one.keys[0]!)}>
-            <Text bold={one.keys[0] === "model" || menu === one.keys[0]} color={menu === one.keys[0] ? 'suggestion' : undefined}>
-              {one.text}
+            <Text bold={menu === one.keys[0]} color={menu === one.keys[0] ? 'suggestion' : undefined}>
+              {one.keys[0] === 'model' && one.text!.includes(' · ') ? [<Text bold>{one.text!.split(' · ')[0]}</Text>, <Text dimColor> · </Text>, one.text!.split(' · ').slice(1).join(' · ')] : one.text}
             </Text>
           </Button>
         </Box>
@@ -182,7 +181,6 @@ async function pressRow($: EngineInterface, key: string): Promise<void> {
 }
 
 async function choose($: EngineInterface, kind: 'model' | 'effort', value: string): Promise<void> {
-  await $.ui.close({ id: POPUPS[kind]!.id }).catch(() => undefined)
   await runSlash($, kind, value, { [kind]: value })
 }
 
@@ -191,7 +189,7 @@ type Choices = { model: string | undefined; effort: string | undefined }
 async function choices($: EngineInterface): Promise<Choices> {
   const pick = await read($, picked)
   const modelId = (await $.session.model().catch(() => '')).toLowerCase()
-  const shownEffort = (await layout($)).find(one => one.keys[0] === 'effort')?.text
+  const shownEffort = (await layout($)).find(one => one.keys[0] === 'model')?.text?.split(' · ')[1]
   const isPickFresh = pick !== null && Date.now() - pick.at < PICK_HOLD_MS
 
   return {
@@ -207,8 +205,7 @@ export function sessions(on: Parameters<Register>[0]): void {
     return { text: 'Sessions pane toggled.' }
   })
 
-  on('ui.render', { component: 'Pane', requestId: 'model' }, async ($, e) => choicePane($, e, 'model'))
-  on('ui.render', { component: 'Pane', requestId: 'effort' }, async ($, e) => choicePane($, e, 'effort'))
+  on('ui.render', { component: 'Pane', requestId: 'model' }, async ($, e) => choicePane($, e))
 
   on('ui.render', { component: 'Pane', requestId: 'context' }, async ($, e) => {
     const ui = $.ui.resolve(e)
@@ -348,39 +345,43 @@ export function contextGrid(breakdown: SessionContextBreakdown | undefined): Con
   }
 }
 
-async function choicePane($: EngineInterface, e: RenderInput<'Pane'>, kind: 'model' | 'effort') {
+async function choicePane($: EngineInterface, e: RenderInput<'Pane'>) {
   const ui = $.ui.resolve(e)
   const { Box, Button, Text } = ui
-  const current = (await choices($))[kind]
-
-  return titled(ui, kind === 'model' ? 'Model' : 'Effort', e.props.bodyColumns, (
+  const current = await choices($)
+  const row = (kind: 'model' | 'effort', options: string[]) => (
     <Box flexDirection="row" gap={2}>
-      {(kind === 'model' ? MODELS : EFFORTS).map(one => (
+      <Text dimColor>{kind.padEnd(6)}</Text>
+      {options.map(one => (
         <Button key={`${kind}:${one}`} plain hover={hover(`${kind}:${one}`)} onPress={() => choose($, kind, one)}>
-          {one === current ? <Text bold color="claude">{`[${one}]`}</Text> : one}
+          {one === current[kind] ? <Text bold color="claude">{`[${one}]`}</Text> : one}
         </Button>
       ))}
+    </Box>
+  )
+
+  return titled(ui, 'Model', e.props.bodyColumns, (
+    <Box flexDirection="column">
+      {row('model', MODELS)}
+      {row('effort', EFFORTS)}
     </Box>
   ))
 }
 
-export function titleRule(title: string, width: number, subtitle = ''): { title: string; rule: string } {
-  const used = title.length + (subtitle ? subtitle.length + 2 : 0)
-  return { title, rule: ` ${'─'.repeat(Math.max(0, width - used - 3))}` }
+export function titleRule(title: string, width: number, subtitle = ''): string {
+  const label = [title.toLowerCase().split('').join(' '), ...(subtitle ? [subtitle] : [])].join(' · ')
+  const side = Math.max(0, width - 1 - label.length - 2)
+  const left = Math.floor(side / 2)
+  return `${'─'.repeat(left)} ${label} ${'─'.repeat(side - left)}`
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function titled(ui: { Box: any; Text: any }, title: string, width: number, body: unknown, subtitle = ''): RenderElement {
   const { Box, Text } = ui
-  const line = titleRule(title, width, subtitle)
 
   return (
     <Box flexDirection="column">
-      <Text>
-        <Text bold>{line.title}</Text>
-        {subtitle ? <Text>{`  ${subtitle}`}</Text> : null}
-        <Text dimColor>{line.rule}</Text>
-      </Text>
+      <Text dimColor>{titleRule(title, width, subtitle)}</Text>
       {body}
     </Box>
   )

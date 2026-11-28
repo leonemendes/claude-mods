@@ -40,6 +40,6 @@ export type Agenda = { meetings: Meeting[]; error: string | null; fetchedAt: num
 
 declare module 'claude-code' {
   interface PluginState {
-    'activity-pane': { edits: FileEdit[]; selected: string | null; runs: Record<string, Run>; prs: PullRequest[]; prStatus: Record<string, PrStatus>; agents: Agent[]; pendingStop: string | null; isDoneShown: boolean; picked: Picked | null; drawings: Record<string, Drawing>; agenda: Agenda; now: number }
+    'activity-pane': { edits: FileEdit[]; selected: string | null; runs: Record<string, Run>; prs: PullRequest[]; prStatus: Record<string, PrStatus>; agents: Agent[]; pendingStop: string | null; isDoneShown: boolean; picked: Picked | null; linkHost: 'graphite' | 'github'; drawings: Record<string, Drawing>; agenda: Agenda; now: number }
   }
 }

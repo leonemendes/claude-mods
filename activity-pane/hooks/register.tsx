@@ -26,6 +26,18 @@ const runs = atom({ plugin: 'activity-pane', key: 'runs' } as const, {})
 const prs = atom({ plugin: 'activity-pane', key: 'prs' } as const, [])
 const drawings = atom({ plugin: 'activity-pane', key: 'drawings' } as const, {})
 const prStatus = atom({ plugin: 'activity-pane', key: 'prStatus' } as const, {})
+const linkHost = atom({ plugin: 'activity-pane', key: 'linkHost' } as const, 'graphite')
+const LINK_HOST_KEY = 'linkHost'
+
+async function loadLinkHost($: EngineInterface): Promise<void> {
+  const saved = await $.store.get(LINK_HOST_KEY).catch(() => null)
+  if (saved === 'github' || saved === 'graphite') await update($, linkHost, () => saved)
+}
+
+async function setLinkHost($: EngineInterface, host: 'graphite' | 'github'): Promise<void> {
+  await update($, linkHost, () => host)
+  await $.store.set(LINK_HOST_KEY, host).catch(() => undefined)
+}
 
 const STATUS_REFRESH_MS = 2 * 60_000
 let isRefreshing = false
@@ -121,6 +133,14 @@ function prKey(pr: PullRequest): string {
 
 function graphiteUrl(pr: PullRequest): string {
   return `https://app.graphite.com/github/pr/${pr.owner}/${pr.repo}/${pr.number}`
+}
+
+function githubUrl(pr: PullRequest): string {
+  return `https://github.com/${pr.owner}/${pr.repo}/pull/${pr.number}`
+}
+
+export function prLink(pr: PullRequest, host: 'graphite' | 'github'): string {
+  return host === 'github' ? githubUrl(pr) : graphiteUrl(pr)
 }
 
 const RUN_TIMEOUT_MS = 120_000
@@ -292,6 +312,7 @@ export const register: Register = on => {
       }
     })
     await startSessions($)
+    void loadLinkHost($)
 
     return next(e)
   })
@@ -545,6 +566,7 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const pulls = await read($, prs)
     const statuses = await read($, prStatus)
+    const host = await read($, linkHost)
     const isMultiRepo = new Set(pulls.map(prKey).map(key => key.split('#')[0])).size > 1
     const width = Math.max(20, e.props?.bodyColumns ?? (e.viewport?.columns ?? 64) - 4)
 
@@ -554,14 +576,20 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        <Box flexDirection="row">
+        <Box flexDirection="row" gap={2}>
+          <Text dimColor>links</Text>
+          {(['graphite', 'github'] as const).map(one => (
+            <Button key={`host:${one}`} plain hover={hover(`host:${one}`)} onPress={() => setLinkHost($, one)}>
+              {one === host ? <Text bold color="claude">{`[${one}]`}</Text> : one}
+            </Button>
+          ))}
           <Box flexGrow={1} />
-          <Button key="pr-copy-all" plain hover={hover('pr-copy-all', 'claude')} label={pulls.length === 1 ? '⧉ Copy link' : '⧉ Copy all'} onPress={() => copy($, pulls.map(graphiteUrl).join('\n'), e.surface)} />
+          <Button key="pr-copy-all" plain hover={hover('pr-copy-all', 'claude')} label={pulls.length === 1 ? '⧉ Copy link' : '⧉ Copy all'} onPress={() => copy($, pulls.map(pr => prLink(pr, host)).join('\n'), e.surface)} />
         </Box>
         {pulls.map(pr => {
           const status = statuses[prKey(pr)]
           const scope = `pr:${prKey(pr)}`
-          const copyOne = <Button key={`copy:${prKey(pr)}`} plain hover={hover(`copy:${prKey(pr)}`, 'claude')} label="⧉" onPress={() => copy($, graphiteUrl(pr), e.surface)} />
+          const copyOne = <Button key={`copy:${prKey(pr)}`} plain hover={hover(`copy:${prKey(pr)}`, 'claude')} label="⧉" onPress={() => copy($, prLink(pr, host), e.surface)} />
           if (!status) {
             return (
               <Box flexDirection="row" gap={1}>
