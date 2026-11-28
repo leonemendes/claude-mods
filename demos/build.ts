@@ -352,11 +352,11 @@ function sessionsDemo(): Demo {
   const actions = 9;
   const nameRoom = inner - 3 - 5 - actions;
   const row = (name: string, age: string, right: Line): Line => [s(`  ${name.padEnd(nameRoom)} `), s(`${age.padStart(4)} `, { d: true }), ...padTo([], actions - width(right)), ...right];
-  const tools = (sure = false): Line => [s("⧉", { c: C.blue }), s(" "), s(sure ? "✗ sure?" : "✗", { c: C.red, b: sure })];
+  const tools = (confirming = false): Line => [s("⧉", { c: C.blue }), s(" "), s(confirming ? "✗ stop?" : "✗", { c: C.red, b: confirming })];
   const group = (icon: string, color: string, title: string, n: number, fold = ""): Line => [s(icon, { c: color, b: true }), s(" "), s(title, { b: true }), s(` ${n}${fold}`, { d: true })];
-  const list = (stopped: boolean): Line[] => [
+  const list = (stopped: boolean, confirming = false): Line[] => [
     group("?", C.yellow, "Waiting for you", stopped ? 1 : 2),
-    ...(stopped ? [] : [row("review · pr 41 comments", "2h", tools())]),
+    ...(stopped ? [] : [row("review · pr 41 comments", "2h", tools(confirming))]),
     row("meeting · prep notes for team sync", "5h", tools()),
     group("▶", C.green, "Working", 1),
     row("code · fix the login redirect", "12m", [s("this one", { d: true })]),
@@ -373,7 +373,7 @@ function sessionsDemo(): Demo {
       frame([], "", 1400),
       frame([], "sessions", 500),
       frame(pane("Sessions", list(false), cols), "", 2400),
-      frame(pane("Sessions", list(false), cols), "", 600),
+      frame(pane("Sessions", list(false, true), cols), "", 1200),
       frame(pane("Sessions", list(true), cols), "", 3000, L(s("Stopped 3f2a91c0", { d: true }))),
     ],
   };

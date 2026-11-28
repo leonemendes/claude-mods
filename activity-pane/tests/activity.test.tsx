@@ -547,7 +547,7 @@ function sessionFakes(on: any, argvs: string[][], commands: unknown[]) {
   })
 }
 
-test('the Sessions pane groups sessions, keeps its own session safe, and ✗ stops a session (a working one after a confirm)', async ($, on) => {
+test('the Sessions pane groups sessions, keeps its own session safe, and ✗ stops a session only after a stop? confirm', async ($, on) => {
   base(on)
   const argvs: string[][] = []
   sessionFakes(on, argvs, [])
@@ -563,19 +563,22 @@ test('the Sessions pane groups sessions, keeps its own session safe, and ✗ sto
   expect(await ui.find({ type: 'Button', key: 'stop:bbbbbbbb' } as never)).toBeUndefined()
   expect(texts.some(text => text.includes('general · finished'))).toBe(false)
 
-  await ui.press({ key: 'stop:aaaaaaaa' })
-  expect(argvs).toContainEqual(STOP('aaaaaaaa'))
-
   const before = argvs.length
-  await ui.press({ key: 'stop:dddddddd' })
+  await ui.press({ key: 'stop:aaaaaaaa' })
   expect(argvs.length).toBe(before)
-  expect((await ui.find({ type: 'Button', text: /sure/ }))?.text).toBe('✗ sure?')
+  expect((await ui.find({ type: 'Button', text: /stop\?/ }))?.text).toBe('✗ stop?')
+  await ui.press({ key: 'stop:aaaaaaaa' })
+  expect(argvs[before]).toEqual(STOP('aaaaaaaa'))
+
   await ui.press({ key: 'stop:dddddddd' })
-  expect(argvs[before]).toEqual(STOP('dddddddd'))
+  await ui.press({ key: 'stop:dddddddd' })
+  expect(argvs).toContainEqual(STOP('dddddddd'))
   expect(argvs.flat()).not.toContain('rm')
 
   await ui.press({ key: 'done-toggle' })
   expect((await ui.findAll({ type: 'Text' })).some((one: any) => String(one.text).includes('general · finished'))).toBe(true)
+  await ui.press({ key: 'stop:cccccccc' })
+  expect(argvs).not.toContainEqual(STOP('cccccccc'))
   await ui.press({ key: 'stop:cccccccc' })
   expect(argvs).toContainEqual(STOP('cccccccc'))
   await ui.unmount()

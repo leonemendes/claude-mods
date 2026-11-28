@@ -20,7 +20,7 @@ const GROUPS = [
   { state: 'done', icon: '✓', color: 'success', title: 'Done' },
 ]
 const ROW_KEYS = ['model', 'effort', 'sessions', 'ctx']
-const ACTIONS_WIDTH = '⧉ ✗ sure?'.length
+const ACTIONS_WIDTH = '⧉ ✗ stop?'.length
 
 const agents = atom({ plugin: 'activity-pane', key: 'agents' } as const, [])
 const pendingStop = atom({ plugin: 'activity-pane', key: 'pendingStop' } as const, null)
@@ -120,7 +120,7 @@ async function stopSession($: EngineInterface, id: string): Promise<void> {
 }
 
 async function pressStop($: EngineInterface, one: Agent): Promise<void> {
-  if (one.state !== 'working' || (await read($, pendingStop)) === one.id) {
+  if ((await read($, pendingStop)) === one.id) {
     await stopSession($, one.id)
   } else {
     await update($, pendingStop, () => one.id)
@@ -267,7 +267,7 @@ export function sessions(on: Parameters<Register>[0]): void {
                 <Button key={`attach:${one.id}`} plain hover={hover(`attach:${one.id}`, 'claude')} label="⧉" onPress={() => copyAttach($, one.id, e.surface)} />,
                 <Button key={`stop:${one.id}`} plain hover={hover(`stop:${one.id}`, 'error')} onPress={() => pressStop($, one)}>
                   <Text color="error" hover={hover(`stop:${one.id}`, 'error')}>
-                    {pending === one.id ? '✗ sure?' : '✗'}
+                    {pending === one.id ? '✗ stop?' : '✗'}
                   </Text>
                 </Button>,
               ]

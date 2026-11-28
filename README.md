@@ -24,7 +24,7 @@ Mods for Claude Code in the terminal.
 
 ### activity-pane: Sessions
 
-The session counts on the status line (`▶` working, `?` waiting for you, `✓` done) open the Sessions pane, from `claude agents --json`. `⧉` copies `claude attach <id>`, `✗` stops the session's process (a working one asks first); the conversation is kept. Your own session is marked `this one`.
+The session counts on the status line (`▶` working, `?` waiting for you, `✓` done) open the Sessions pane, from `claude agents --json`. `⧉` copies `claude attach <id>`, `✗` stops the session's process after a `✗ stop?` confirm; the conversation is kept. Your own session is marked `this one`.
 
 ![activity-pane: the session counts open the Sessions pane, and ✗ stops a waiting session](demos/activity-pane-sessions.svg)
 
