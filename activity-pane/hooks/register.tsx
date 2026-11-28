@@ -350,8 +350,8 @@ export const register: Register = on => {
 
     const copyButtons = (i: number, drawn: string | null, source: string, what: string) => (
       <Box flexDirection="row" gap={2}>
-        {drawn !== null && <Button key={`copy:${i}`} plain label="⧉ Copy" onPress={() => copy($, drawn, e.surface)} />}
-        <Button key={`copy-src:${i}`} plain label={`⧉ Copy ${what}`} onPress={() => copy($, source, e.surface)} />
+        {drawn !== null && <Button key={`copy:${i}`} plain hover={hover(`${e.requestId}:copy:${i}`, 'claude')} label="⧉ Copy" onPress={() => copy($, drawn, e.surface)} />}
+        <Button key={`copy-src:${i}`} plain hover={hover(`${e.requestId}:copy-src:${i}`, 'claude')} label={`⧉ Copy ${what}`} onPress={() => copy($, source, e.surface)} />
       </Box>
     )
 
@@ -373,7 +373,7 @@ export const register: Register = on => {
               {run && run.status !== 'running' && (
                 <Button key={`send:${i}`} plain label={run.sent ? '✓ Sent to Claude' : '↑ Send to Claude'} onPress={() => sendRun($, id, block.command)} />
               )}
-              <Button key={`copy-src:${i}`} plain label="⧉ Copy" onPress={() => copy($, block.command, e.surface)} />
+              <Button key={`copy-src:${i}`} plain hover={hover(`${e.requestId}:copy-src:${i}`, 'claude')} label="⧉ Copy" onPress={() => copy($, block.command, e.surface)} />
             </Box>
             {run &&
               (run.output || 'running…')
@@ -556,12 +556,12 @@ export const register: Register = on => {
       <Box flexDirection="column">
         <Box flexDirection="row">
           <Box flexGrow={1} />
-          <Button key="pr-copy-all" plain hover={hover('pr-copy-all')} label={pulls.length === 1 ? '⧉ Copy link' : '⧉ Copy all'} onPress={() => copy($, pulls.map(graphiteUrl).join('\n'), e.surface)} />
+          <Button key="pr-copy-all" plain hover={hover('pr-copy-all', 'claude')} label={pulls.length === 1 ? '⧉ Copy link' : '⧉ Copy all'} onPress={() => copy($, pulls.map(graphiteUrl).join('\n'), e.surface)} />
         </Box>
         {pulls.map(pr => {
           const status = statuses[prKey(pr)]
           const scope = `pr:${prKey(pr)}`
-          const copyOne = <Button key={`copy:${prKey(pr)}`} plain hover={hover(`copy:${prKey(pr)}`)} label="⧉" onPress={() => copy($, graphiteUrl(pr), e.surface)} />
+          const copyOne = <Button key={`copy:${prKey(pr)}`} plain hover={hover(`copy:${prKey(pr)}`, 'claude')} label="⧉" onPress={() => copy($, graphiteUrl(pr), e.surface)} />
           if (!status) {
             return (
               <Box flexDirection="row" gap={1}>

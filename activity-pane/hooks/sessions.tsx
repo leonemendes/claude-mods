@@ -267,7 +267,7 @@ export function sessions(on: Parameters<Register>[0]): void {
               <Text dimColor>this one</Text>
             ) : (
               [
-                <Button key={`attach:${one.id}`} plain hover={hover(`attach:${one.id}`)} label="⧉" onPress={() => copyAttach($, one.id, e.surface)} />,
+                <Button key={`attach:${one.id}`} plain hover={hover(`attach:${one.id}`, 'claude')} label="⧉" onPress={() => copyAttach($, one.id, e.surface)} />,
                 <Button key={`stop:${one.id}`} plain hover={hover(`stop:${one.id}`, 'error')} onPress={() => pressStop($, one)}>
                   <Text color="error" hover={hover(`stop:${one.id}`, 'error')}>
                     {pending === one.id ? '✗ sure?' : '✗'}
