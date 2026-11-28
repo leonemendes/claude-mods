@@ -4,6 +4,7 @@ import type { EngineInterface, Register, RenderChildren, RenderElement, RenderIn
 import type { Agent } from '../types'
 
 import { hash } from './blocks'
+import { eventDay, eventTime, upcomingMeetings } from './agenda'
 import { ANCHOR, hasAnchor, slotLeft } from './footer'
 
 const PANE = 'sessions'
@@ -19,7 +20,7 @@ const GROUPS = [
   { state: 'working', icon: '▶', color: 'success', title: 'Working' },
   { state: 'done', icon: '✓', color: 'success', title: 'Done' },
 ]
-const ROW_KEYS = ['model', 'effort', 'sessions', 'ctx']
+const ROW_KEYS = ['model', 'effort', 'sessions', 'ctx', 'calendar']
 const ACTIONS_WIDTH = '⧉ ✗ stop?'.length
 
 const agents = atom({ plugin: 'activity-pane', key: 'agents' } as const, [])
@@ -74,6 +75,7 @@ const POPUPS: Record<string, { id: string; title: string; rows?: number }> = {
   sessions: { id: PANE, title: TITLE },
   model: { id: 'model', title: 'Model', rows: 3 },
   ctx: { id: 'context', title: 'Context', rows: 14 },
+  calendar: { id: 'calendar', title: 'Calendar', rows: 12 },
 }
 
 async function shownPane($: EngineInterface): Promise<string | undefined> {
@@ -213,6 +215,7 @@ export function sessions(on: Parameters<Register>[0]): void {
   })
 
   on('ui.render', { component: 'Pane', requestId: 'model' }, async ($, e) => choicePane($, e))
+  on('ui.render', { component: 'Pane', requestId: 'calendar' }, async ($, e) => calendarPane($, e))
 
   on('ui.render', { component: 'Pane', requestId: 'context' }, async ($, e) => {
     const ui = $.ui.resolve(e)
@@ -408,4 +411,65 @@ export async function yieldToOtherPane($: EngineInterface, id: string): Promise<
     await $.ui.close({ id: one.id })
     await popupClosed($, one.id)
   }
+}
+
+const openEvents = atom({ plugin: 'activity-pane', key: 'openEvents' } as const, [])
+
+async function toggleEvent($: EngineInterface, id: string): Promise<void> {
+  await update($, openEvents, list => (list.includes(id) ? list.filter(one => one !== id) : [...list, id]))
+}
+
+async function calendarPane($: EngineInterface, e: RenderInput<'Pane'>) {
+  const ui = $.ui.resolve(e)
+  const { Box, Button, Link, Text } = ui
+  const { meetings, error } = await upcomingMeetings($)
+  const open = await read($, openEvents)
+  const width = Math.max(20, e.props.bodyColumns)
+  const at = Date.now()
+  const days: { label: string; items: typeof meetings }[] = []
+  for (const meeting of meetings) {
+    const label = eventDay(meeting.start, at)
+    if (days.at(-1)?.label === label) days.at(-1)!.items.push(meeting)
+    else days.push({ label, items: [meeting] })
+  }
+
+  const body =
+    meetings.length === 0 ? (
+      <Text dimColor>{error ? `Calendar unavailable: ${error}` : 'No upcoming meetings.'}</Text>
+    ) : (
+      <Box flexDirection="column">
+        {days.map((day, d) => (
+          <Box flexDirection="column" marginTop={d > 0 ? 1 : 0}>
+            <Text bold>{day.label}</Text>
+            {day.items.map(meeting => {
+              const key = `ev:${hash(meeting.id)}`
+              const isOpen = open.includes(meeting.id)
+              return (
+                <Box flexDirection="column">
+                  <Box flexDirection="row">
+                    <Button key={key} plain hover={hover(key)} onPress={() => toggleEvent($, meeting.id)}>
+                      <Text dimColor>{isOpen ? '▾ ' : '▸ '}</Text>
+                      <Text>{`${eventTime(meeting)}  `}</Text>
+                      <Text bold={isOpen}>{clip(meeting.title, width - 24)}</Text>
+                    </Button>
+                    <Box flexGrow={1} />
+                    {meeting.url !== null && <Link href={meeting.url} label="join ›" />}
+                  </Box>
+                  {isOpen && (
+                    <Box flexDirection="column" marginLeft={2} marginBottom={1}>
+                      {meeting.location !== undefined && <Text dimColor>{`⌖ ${meeting.location}`}</Text>}
+                      {(meeting.description ?? 'No description.').split('\n').map(line => (
+                        <Text dimColor>{line === '' ? ' ' : line}</Text>
+                      ))}
+                    </Box>
+                  )}
+                </Box>
+              )
+            })}
+          </Box>
+        ))}
+      </Box>
+    )
+
+  return titled(ui, 'Calendar', e.props.bodyColumns, body)
 }

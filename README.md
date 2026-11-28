@@ -30,7 +30,7 @@ The session counts on the status line (`▶` working, `?` waiting for you, `✓`
 
 ### activity-pane: Model and Context
 
-The model and effort on the status line are one button. It opens a popup with a row for each: a pick runs `/model` or `/effort` and the popup stays open, so you can set both. `ctx` opens the context window as `/context` draws it: its squares, and a line per category with tokens and share. Each popup has a centered title line.
+The model and effort on the status line are one button. It opens a popup with a row for each: a pick runs `/model` or `/effort` and the popup stays open, so you can set both. `ctx` opens the context window as `/context` draws it: its squares, and a line per category with tokens and share. The calendar line opens a Calendar popup with the coming events by day; an event folds open to its location and description, and `join ›` opens its meeting link. Each popup has a centered title line.
 
 ![activity-pane: the model popup switches to sonnet and xhigh, then ctx shows the context grid](demos/activity-pane-popups.svg)
 

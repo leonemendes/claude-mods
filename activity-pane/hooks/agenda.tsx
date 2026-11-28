@@ -23,7 +23,28 @@ type RawEvent = {
   end?: RawTime
   conferenceUrl?: string
   htmlLink?: string
+  description?: string
+  location?: string
   attendees?: { self?: boolean; responseStatus?: string }[]
+}
+
+const DESCRIPTION_CHARS = 2000
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' }
+
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '\n• ')
+    .replace(/<(p|div)\b[^>]*>/gi, '\n')
+    .replace(/<\/(p|div|ul|ol|li|h\d)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ENTITIES[name] ?? '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/•\n+/g, '• ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, DESCRIPTION_CHARS)
 }
 
 function toMeeting(event: RawEvent): Meeting | null {
@@ -40,6 +61,8 @@ function toMeeting(event: RawEvent): Meeting | null {
     start,
     end,
     url: event.conferenceUrl ?? event.htmlLink ?? null,
+    ...(event.description ? { description: htmlToText(event.description) } : {}),
+    ...(event.location?.trim() ? { location: event.location.trim() } : {}),
   }
 }
 
@@ -157,4 +180,23 @@ export async function agendaParts($: EngineInterface): Promise<AgendaPart[]> {
   const more = today.length - SHOWN
 
   return [...shown, ...(more > 0 ? [plain(`+${more}`)] : []), ...stale]
+}
+
+export async function upcomingMeetings($: EngineInterface): Promise<{ meetings: Meeting[]; error: string | null }> {
+  const state = await read($, agenda)
+  const at = (await read($, now)) || Date.now()
+  return { meetings: state.meetings.filter(one => Date.parse(one.end) > at), error: state.fetchedAt === null ? state.error : null }
+}
+
+export function eventDay(iso: string, at: number): string {
+  const day = iso.slice(0, 10)
+  const today = new Date(at + offsetMs(iso)).toISOString().slice(0, 10)
+  const tomorrow = new Date(at + offsetMs(iso) + 86_400_000).toISOString().slice(0, 10)
+  if (day === today) return 'Today'
+  if (day === tomorrow) return 'Tomorrow'
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+}
+
+export function eventTime(meeting: Meeting): string {
+  return `${clock(meeting.start)}–${clock(meeting.end)}`
 }

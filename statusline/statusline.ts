@@ -164,6 +164,14 @@ const lines = [model.join(SEP), BLANK, usageLine()];
 if (Array.isArray(footer.calendar) && footer.calendar.length > 0) lines.push(calendarLine(footer.calendar, room));
 const out = room > 10 && room !== Infinity ? lines.map(line => fit(line, room)) : lines;
 
+// The calendar line opens the Calendar popup; with join links on it only its icon does, so the links stay clickable.
+function calendarItem(line: string): string {
+  const parts = Array.isArray(footer.calendar) ? footer.calendar : [];
+  const plain = line.replace(ESCAPES, "");
+  if (parts.length === 0 || plain === "") return "";
+  return parts.every(part => !part.url) ? plain : ([...plain][0] ?? "");
+}
+
 function clickable(line: string, top: number, parts: [string, string][]): Row[] {
   const plain = line.replace(ESCAPES, "");
   const rows: Row[] = [];
@@ -185,6 +193,7 @@ function writeLayout(out: string[]): void {
     { top: 1, col: 0, keys: BUTTONS },
     ...clickable(out[0] ?? "", 0, [["model", `${modelName} · ${effortText}`], ["sessions", sessions.join(" · ")]]),
     ...clickable(out[2] ?? "", 2, [["ctx", ctx != null ? `ctx ${Math.round(ctx)}%` : ""]]),
+    ...clickable(out[3] ?? "", 3, [["calendar", calendarItem(out[3] ?? "")]]),
   ];
   try {
     const dir = join(homedir(), ".claude", "cache", "footer-layout");

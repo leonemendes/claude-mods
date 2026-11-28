@@ -34,12 +34,12 @@ export type Agent = { id: string; sessionId: string; name: string; state: string
 
 export type Picked = { model?: string; effort?: string; at: number }
 
-export type Meeting = { id: string; title: string; start: string; end: string; url: string | null }
+export type Meeting = { id: string; title: string; start: string; end: string; url: string | null; description?: string; location?: string }
 
 export type Agenda = { meetings: Meeting[]; error: string | null; fetchedAt: number | null }
 
 declare module 'claude-code' {
   interface PluginState {
-    'activity-pane': { edits: FileEdit[]; selected: string | null; runs: Record<string, Run>; prs: PullRequest[]; prStatus: Record<string, PrStatus>; agents: Agent[]; pendingStop: string | null; isDoneShown: boolean; picked: Picked | null; linkHost: 'graphite' | 'github'; openPopup: string | null; drawings: Record<string, Drawing>; agenda: Agenda; now: number }
+    'activity-pane': { edits: FileEdit[]; selected: string | null; runs: Record<string, Run>; prs: PullRequest[]; prStatus: Record<string, PrStatus>; agents: Agent[]; pendingStop: string | null; isDoneShown: boolean; picked: Picked | null; linkHost: 'graphite' | 'github'; openPopup: string | null; openEvents: string[]; drawings: Record<string, Drawing>; agenda: Agenda; now: number }
   }
 }

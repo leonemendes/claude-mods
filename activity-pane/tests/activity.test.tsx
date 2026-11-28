@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { htmlToText } from '../hooks/agenda'
 import { replyIcon } from '../hooks/icon'
 import { OWN_PANES, contextGrid, formatTokens } from '../hooks/sessions'
 import { lineCounts, parseStatus, statusColor } from '../hooks/prs'
@@ -771,6 +772,46 @@ test('closing a popup clears its status line highlight and disarms a pending ✗
 })
 
 test('the mod knows its own panes, so only a pane from another mod (like Compass) makes it yield', () => {
-  expect([...OWN_PANES].sort()).toEqual(['activity', 'context', 'model', 'prs', 'sessions'])
+  expect([...OWN_PANES].sort()).toEqual(['activity', 'calendar', 'context', 'model', 'prs', 'sessions'])
   expect(OWN_PANES.has('session-compass')).toBe(false)
+})
+
+test('an event description in HTML becomes plain lines with bullets and readable entities', () => {
+  const html = 'See <a href="https://x.io/a">https://x.io/a</a> <p>Agenda:</p><ul><li><p>10:30 - Review &amp; plan</p></li><li>Q&amp;A</li></ul><br /><p>Notes&nbsp;here</p>'
+  expect(htmlToText(html)).toBe('See https://x.io/a\nAgenda:\n\n• 10:30 - Review & plan\n\n• Q&A\n\nNotes here')
+})
+
+test('the calendar line opens a Calendar popup by day, and an event folds open to its location and description', async ($, on) => {
+  const opened: any[] = []
+  base(on, opened)
+  const at = Date.now()
+  const events = [
+    { id: 'design', summary: 'Design review', start: { dateTime: iso(at + 1_800_000) }, end: { dateTime: iso(at + 3_600_000) }, conferenceUrl: 'https://example.com/meet', location: 'Room 4', description: '<p>Bring the <b>mockups</b></p><ul><li>login</li></ul>' },
+  ]
+  on('mcp.call', () => ({ value: { content: [{ type: 'text', text: JSON.stringify({ events }) }], isError: false } }))
+  on('session.id', () => ({ value: 's1' }))
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('env.get', () => ({ value: '/home/u' }))
+  on('fs.read', (_: unknown, e: any) =>
+    String(e.path).includes('footer-layout') ? { value: JSON.stringify({ rows: [{ top: 3, col: 0, keys: ['calendar'], text: '◷' }] }) } : { value: '' },
+  )
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await wait(20)
+  const footer = await $.ui.mount({ plugin: 'activity-pane', component: 'SessionMode', surface: 'terminal', props: { modes: [] }, viewport: { columns: 100, rows: 40 } } as never)
+  await footer.press({ key: 'row:calendar' })
+  expect(opened.at(-1)).toMatchObject({ id: 'calendar', title: 'Calendar', rows: 12 })
+
+  const pane = await $.ui.mount(POPUP('calendar'))
+  const texts = async () => (await pane.findAll({ type: 'Text' })).map((one: any) => String(one.text))
+  expect(await texts()).toEqual(expect.arrayContaining(['Today', 'Design review']))
+  expect(((await pane.find({ type: 'Link' })) as any)?.props?.href ?? ((await pane.find({ type: 'Link' })) as any)?.href).toBe('https://example.com/meet')
+  expect((await texts()).some(text => text.includes('mockups'))).toBe(false)
+
+  const row = (await pane.find({ type: 'Button', text: /Design review/ }))!
+  await pane.press({ key: row.key! })
+  expect(await texts()).toEqual(expect.arrayContaining(['⌖ Room 4', 'Bring the mockups', '• login']))
+  await pane.press({ key: row.key! })
+  expect((await texts()).some(text => text.includes('mockups'))).toBe(false)
+  await pane.unmount()
+  await footer.unmount()
 })
