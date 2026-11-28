@@ -178,6 +178,8 @@ async function statusLines(cols: number, buttonWidth: number): Promise<Line[]> {
   mkdirSync(join(home, ".claude", "cache", "activity-footer"), { recursive: true });
   mkdirSync(join(home, ".claude", "sessions"), { recursive: true });
   writeFileSync(join(home, ".claude", "cache", "activity-footer", `${sessionId}.json`), JSON.stringify(footer));
+  const agents = [{ state: "working" }, { state: "blocked" }, { state: "blocked" }, { state: "done" }, { state: "done" }, { state: "done" }];
+  writeFileSync(join(home, ".claude", "cache", "agents.json"), JSON.stringify({ at: now, agents }));
   const sessions: [string, string][] = [["a", "busy"], ["b", "busy"], ["c", "idle"], ["d", "idle"], ["e", "idle"]];
   for (const [name, status] of sessions) {
     writeFileSync(join(home, ".claude", "sessions", `${name}.json`), JSON.stringify({ pid: process.pid, status }));
@@ -206,11 +208,48 @@ function promptBox(cols: number, text = ""): Line[] {
   ];
 }
 
+type Reply = "progress" | "result" | "question";
+const REPLY_ICON: Record<Reply, Span> = { progress: s("▸ ", { d: true }), result: s("✓ ", { c: C.green }), question: s("? ", { c: C.yellow }) };
+
 const user = (text: string): Line => L(s("> ", { c: C.dim }), s(text, { d: true }));
-const claude = (text: string): Line => L(s("● ", { c: C.accent }), s(text));
+const claude = (text: string, kind: Reply = "progress"): Line => L(REPLY_ICON[kind], s(text));
 const indent = (...spans: (Span | string)[]): Line => L(s("  "), ...spans);
 const button = (label: string, pressed = false): Span => s(label, pressed ? { c: C.fg, bg: C.press, b: true } : { c: C.blue });
 const gap = s("   ");
+const width = (line: Line) => line.reduce((n, span) => n + [...span.t].length, 0);
+const padTo = (line: Line, cols: number): Line => [...line, s(" ".repeat(Math.max(0, cols - width(line))))];
+
+function pane(title: string, body: Line[], cols: number, subtitle = ""): Line[] {
+  const inner = cols - 4;
+  const head = subtitle ? [s(title, { b: true }), s(`  ${subtitle}`)] : [s(title, { b: true })];
+  const rule = s(` ${"─".repeat(Math.max(0, inner - width(head) - 1))}`, { d: true });
+  const row = (line: Line): Line => [s("│ ", { c: C.border }), ...padTo(line, inner), s(" │", { c: C.border })];
+
+  return [
+    L(s(`╭${"─".repeat(cols - 5)}`, { c: C.border }), s(" × ", { d: true }), s("╮", { c: C.border })),
+    row([...head, rule]),
+    ...body.map(row),
+    L(s(`╰${"─".repeat(cols - 2)}╯`, { c: C.border })),
+  ];
+}
+
+type Pressed = "model" | "effort" | "sessions" | "ctx" | "files" | "prs" | "";
+const SEP_SPAN = s(" · ", { d: true });
+
+function statusRows(pressed: Pressed, model = "Opus 5.5", effort = "high"): Line[] {
+  const item = (key: Pressed, text: string, style: Style = {}) => (pressed === key ? button(text, true) : s(text, style));
+  return [
+    L(s("  "), item("model", model, { b: true }), SEP_SPAN, item("effort", effort), SEP_SPAN, item("sessions", "▶ 1 · ? 2 · ✓ 3")),
+    L(s("  "), item("files", "Files 3 ›", { c: C.blue }), s("  "), item("prs", "PRs 1 ›", { c: C.blue })),
+    L(s("  "), item("ctx", "ctx 38%"), SEP_SPAN, s("session "), s("54%", { c: C.yellow }), SEP_SPAN, s("week "), s("83%", { c: C.red }), SEP_SPAN, s("$4.27")),
+    L(s("  "), s("⏵⏵ auto mode on", { c: C.accent })),
+  ];
+}
+
+function screen(chat: Line[], popup: Line[], cols: number, rows: number, pressed: Pressed, model?: string, effort?: string): Line[] {
+  const top = [...chat, ...popup];
+  return [...top, ...Array(Math.max(0, rows - top.length)).fill(blank), ...promptBox(cols), ...statusRows(pressed, model, effort)];
+}
 
 function runDemo(): Demo {
   const cols = 92;
@@ -256,74 +295,170 @@ function runDemo(): Demo {
 
 function filesDemo(): Demo {
   const cols = 92;
-  const paneCol = 52;
-  const chat: Line[] = [
-    claude("Fixed the redirect and opened the PR:"),
-    indent(s("https://app.graphite.com/github/pr/acme/app/42", { c: C.blue, u: true })),
-    blank,
-    claude("Edited 3 files."),
-  ];
-  const label = "Files 3 · PRs 1 ›";
-  const mode = (pressed: boolean) => pad(L(s("⏵⏵ auto mode on", { c: C.accent })), cols, [pressed ? button(label, true) : s(label, { c: C.blue })]);
-  const split = (left: Line[], right: Line[], rows: number): Line[] =>
-    Array.from({ length: rows }, (_, i) => {
-      const l = left[i] ?? blank;
-      const used = l.reduce((n, span) => n + [...span.t].length, 0);
-      return [...l, s(" ".repeat(Math.max(1, paneCol - used - 2))), s("│ ", { c: C.border }), ...(right[i] ?? blank)];
-    });
-  const list = (pressed: boolean): Line[] => [
-    L(s("Files", { b: true }), s("  (/activity)", { d: true })),
-    blank,
-    L(s("Pull requests", { b: true })),
-    L(s("acme/app#42", { c: C.blue, u: true })),
-    blank,
-    L(s("Files", { b: true })),
-    L(pressed ? button("src/auth.ts  2 changes ›", true) : s("src/auth.ts  2 changes ›", { c: C.blue })),
-    L(s("src/routes.ts  1 change ›", { c: C.blue })),
-    L(s("README.md  1 change ›", { c: C.blue })),
+  const rows = 16;
+  const chat: Line[] = [claude("Fixed the redirect and opened the PR:"), indent(s("https://github.com/acme/app/pull/42", { c: C.blue, u: true })), blank];
+  const inner = cols - 4;
+  const fileRow = (path: string, added: string, removed: string, pressed = false): Line => {
+    const counts = [s(added.padStart(4), { c: C.green }), s(" "), s(removed.padEnd(3), { c: C.red }), s(" ›")];
+    const left = s(path.padEnd(inner - width(counts) - 2) + "  ", pressed ? { bg: C.press, b: true } : { c: C.blue });
+    return [left, ...counts];
+  };
+  const files = (pressed: boolean): Line[] => [
+    fileRow("src/auth.ts", "+12", "-3", pressed),
+    fileRow("src/routes.ts", "+4", "-1"),
+    fileRow("…/packages/web/src/components/SignInForm.tsx", "+27", "-9"),
   ];
   const diff: Line[] = [
     L(s("‹ Back", { c: C.blue })),
-    blank,
-    L(s("src/auth.ts", { b: true })),
-    L(s("Edit 1/2", { d: true })),
+    L(s("src/auth.ts", { b: true }), s("   Edit 1/2", { d: true })),
     L(s("@@ -12,5 +12,5 @@", { c: C.blue })),
     L(s("   const next = params.get('next')", { d: true })),
     L(s("-  return redirect('/')", { c: C.red })),
     L(s("+  return redirect(safePath(next))", { c: C.green })),
-    L(s("   }", { d: true })),
-    blank,
-    L(s("Edit 2/2", { d: true })),
-    L(s("+import { safePath } from './paths'", { c: C.green })),
   ];
-  const rows = 13;
-  const frame = (body: Line[], pressed: boolean, ms: number): Frame => ({
-    lines: [...body, ...Array(rows - body.length).fill(blank), ...promptBox(cols), mode(pressed)],
-    ms,
-  });
+  const prs: Line[] = [
+    L(s("#42 fix(auth): keep the next path after sign-in", { c: C.blue }), s(" +43 ", { c: C.green }), s("-13 ", { c: C.red }), s("✔ ", { c: C.green }), s("approved", { c: C.green })),
+    L(s("#43 feat(auth): remember the last sign-in method", { c: C.blue }), s(" +88 ", { c: C.green }), s("-2 ", { c: C.red }), s("7/9 ", { c: C.yellow }), s("needs review", { d: true })),
+  ];
+  const frame = (popup: Line[], pressed: Pressed, ms: number): Frame => ({ lines: screen(chat, popup, cols, rows, pressed), ms });
 
   return {
     name: "activity-pane-files",
-    title: "activity-pane · Files pane",
+    title: "activity-pane · Files and PRs panes",
     cols,
-    rows: rows + 4,
+    rows: rows + 7,
     frames: [
-      frame(chat, false, 1600),
-      frame(chat, true, 600),
-      frame(split(chat, list(false), rows), false, 1600),
-      frame(split(chat, list(true), rows), false, 600),
-      frame(split(chat, diff, rows), false, 3600),
+      frame([], "", 1400),
+      frame([], "files", 500),
+      frame(pane("Files", files(false), cols), "", 1800),
+      frame(pane("Files", files(true), cols), "", 500),
+      frame(pane("Files", diff, cols), "", 2200),
+      frame(pane("Files", diff, cols), "prs", 500),
+      frame(pane("PRs", prs, cols), "", 3200),
     ],
   };
 }
 
+function sessionsDemo(): Demo {
+  const cols = 92;
+  const rows = 14;
+  const chat: Line[] = [claude("Pushed the fix. CI is green and the PR is ready.", "result"), blank];
+  const inner = cols - 4;
+  const actions = 9;
+  const nameRoom = inner - 3 - 5 - actions;
+  const row = (name: string, age: string, right: Line): Line => [s(`  ${name.padEnd(nameRoom)} `), s(`${age.padStart(4)} `, { d: true }), ...padTo([], actions - width(right)), ...right];
+  const tools = (sure = false): Line => [s("⧉", { c: C.blue }), s(" "), s(sure ? "✗ sure?" : "✗", { c: C.red, b: sure })];
+  const group = (icon: string, color: string, title: string, n: number, fold = ""): Line => [s(icon, { c: color, b: true }), s(" "), s(title, { b: true }), s(` ${n}${fold}`, { d: true })];
+  const list = (stopped: boolean): Line[] => [
+    group("?", C.yellow, "Waiting for you", stopped ? 1 : 2),
+    ...(stopped ? [] : [row("review · pr 41 comments", "2h", tools())]),
+    row("meeting · prep notes for team sync", "5h", tools()),
+    group("▶", C.green, "Working", 1),
+    row("code · fix the login redirect", "12m", [s("this one", { d: true })]),
+    group("✓", C.green, "Done", 3, " ›"),
+  ];
+  const frame = (popup: Line[], pressed: Pressed, ms: number, note?: Line): Frame => ({ lines: screen([...chat, ...(note ? [note] : [])], popup, cols, rows, pressed), ms });
+
+  return {
+    name: "activity-pane-sessions",
+    title: "activity-pane · Sessions pane",
+    cols,
+    rows: rows + 7,
+    frames: [
+      frame([], "", 1400),
+      frame([], "sessions", 500),
+      frame(pane("Sessions", list(false), cols), "", 2400),
+      frame(pane("Sessions", list(false), cols), "", 600),
+      frame(pane("Sessions", list(true), cols), "", 3000, L(s("Stopped 3f2a91c0", { d: true }))),
+    ],
+  };
+}
+
+const CONTEXT_ROWS: [string, number, string, "used" | "free" | "buffer"][] = [
+  ["System prompt", 5.7, C.dim, "used"],
+  ["System tools", 18, C.dim, "used"],
+  ["Memory files", 3.9, C.accent, "used"],
+  ["Skills", 9.9, C.yellow, "used"],
+  ["Messages", 38.4, C.code, "used"],
+  ["Free space", 91.1, C.dim, "free"],
+  ["Autocompact buffer", 33, C.dim, "buffer"],
+];
+
+function contextBody(): Line[] {
+  const total = 200;
+  const squares: Span[] = [];
+  for (const [, tokens, color, kind] of CONTEXT_ROWS) {
+    const exact = (tokens / total) * 100;
+    const n = Math.max(1, Math.round(exact));
+    for (let i = 0; i < n && squares.length < 100; i++) {
+      const glyph = kind === "free" ? "⛶" : kind === "buffer" ? "⛝" : i === n - 1 && exact - Math.floor(exact) > 0 && exact - Math.floor(exact) < 0.7 ? "⛀" : "⛁";
+      squares.push(s(`${glyph} `, { c: color }));
+    }
+  }
+  while (squares.length < 100) squares.splice(squares.length - 7, 0, s("⛶ ", { c: C.dim }));
+  const legend = CONTEXT_ROWS.map(([name, tokens, color, kind]): Line => [
+    s(`${kind === "free" ? "⛶" : kind === "buffer" ? "⛝" : "⛁"} `, { c: color }),
+    s(`${name}: ${tokens}k tokens (${((tokens / total) * 100).toFixed(1)}%)`),
+  ]);
+  return [blank, ...Array.from({ length: 10 }, (_, r) => [...squares.slice(r * 10, r * 10 + 10), s("  "), ...(legend[r] ?? [])])];
+}
+
+function popupsDemo(): Demo {
+  const cols = 92;
+  const rows = 17;
+  const chat: Line[] = [claude("Which test runner should the new package use?", "question"), blank];
+  const choices = (options: string[], current: string, pressed = ""): Line =>
+    options.flatMap((one, i) => [...(i ? [s("  ")] : []), one === pressed ? button(one, true) : one === current ? s(`[${one}]`, { c: C.accent, b: true }) : s(one, { c: C.blue })]);
+  const models = ["opus", "sonnet", "haiku", "fable"];
+  const efforts = ["low", "medium", "high", "xhigh"];
+  const frame = (popup: Line[], pressed: Pressed, ms: number, model?: string, effort?: string): Frame => ({ lines: screen(chat, popup, cols, rows, pressed, model, effort), ms });
+
+  return {
+    name: "activity-pane-popups",
+    title: "activity-pane · Model, Effort and Context popups",
+    cols,
+    rows: rows + 7,
+    frames: [
+      frame([], "", 1200),
+      frame([], "model", 500),
+      frame(pane("Model", [choices(models, "opus")], cols), "", 1400),
+      frame(pane("Model", [choices(models, "opus", "sonnet")], cols), "", 500),
+      frame([], "", 900, "Sonnet 5.5"),
+      frame([], "effort", 500, "Sonnet 5.5"),
+      frame(pane("Effort", [choices(efforts, "high")], cols), "", 1400, "Sonnet 5.5"),
+      frame(pane("Effort", [choices(efforts, "high", "xhigh")], cols), "", 500, "Sonnet 5.5"),
+      frame([], "ctx", 600, "Sonnet 5.5", "xhigh"),
+      frame(pane("Context", contextBody(), cols, "Sonnet 5.5 · 109k/200k tokens (55%)"), "", 4200, "Sonnet 5.5", "xhigh"),
+    ],
+  };
+}
+
+function repliesDemo(): Demo {
+  const cols = 80;
+  const lines: Line[] = [
+    user("add rate limiting to the sign-in route"),
+    blank,
+    claude("I'll read the route and the middleware it already uses."),
+    blank,
+    claude("Should the limit be per IP or per account?", "question"),
+    blank,
+    user("per account"),
+    blank,
+    claude("Added a per-account limit of 5 tries a minute, with a test.", "result"),
+    indent(s("result: sign-in is limited per account; 24 tests pass", { d: true })),
+  ];
+  return { name: "activity-pane-replies", title: "activity-pane · reply icons", cols, rows: lines.length, frames: [{ lines, ms: 1000 }] };
+}
+
 async function statuslineDemo(): Promise<Demo> {
   const cols = 80;
-  const label = "Files 3 · PRs 1 ›";
-  const [first = blank, ...rest] = (await statusLines(cols, label.length)).map(line => [s("  "), ...line]);
+  const files = "Files 3 ›";
+  const prs = "PRs 1 ›";
+  const [first = blank, , ...rest] = (await statusLines(cols, files.length + 2 + prs.length)).map(line => [s("  "), ...line]);
+  const buttons = L(s("  "), s(files, { c: C.blue }), s("  "), s(prs, { c: C.blue }));
   const mode = L(s("  "), s("⏵⏵ auto mode on", { c: C.accent }));
-  const chat: Line[] = [claude("Done. The tests pass and the PR is up."), blank];
-  const lines = [pad(first, cols, [s(label)]), ...rest, mode];
+  const chat: Line[] = [claude("Done. The tests pass and the PR is up.", "result"), blank];
+  const lines = [first, buttons, ...rest, mode];
 
   return {
     name: "statusline",
@@ -361,7 +496,7 @@ function jobsDemo(): Demo {
 
 const out = import.meta.dir;
 const preview = process.argv.includes("--frames") ? process.argv[process.argv.indexOf("--frames") + 1] : undefined;
-for (const demo of [runDemo(), filesDemo(), await statuslineDemo(), jobsDemo()]) {
+for (const demo of [runDemo(), filesDemo(), sessionsDemo(), popupsDemo(), repliesDemo(), await statuslineDemo(), jobsDemo()]) {
   writeFileSync(join(out, `${demo.name}.svg`), animated(demo));
   if (preview) {
     mkdirSync(preview, { recursive: true });

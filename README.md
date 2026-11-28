@@ -4,7 +4,7 @@ Mods for Claude Code in the terminal.
 
 | Mod | What it does |
 | --- | --- |
-| `activity-pane` | A Files pane with the diffs and PRs of the session. In replies: `▶ Run` under each bash block, `▶ Run → Claude` to run it and send the output to the model, `↑ Send to Claude` after a plain run, Mermaid drawn as ASCII, tables redrawn to fit, and copy buttons. A footer file for the status line with today's meetings (Google Calendar connector). The mode row drops its `(shift+tab to cycle)` hint while other pills show, so the Files button keeps its place beside the first status line. |
+| `activity-pane` | `Files ›` and `PRs ›` buttons under the status line: the files changed with their added and removed lines and a diff for each, and the PRs of the session with their checks and review. The status line's model, effort, session counts and `ctx` open small popups: pick a model or an effort, see your background sessions and stop one, or see the context window as `/context` draws it. One popup at a time, each with a title line; Esc closes it. Each reply starts with an icon: `▸` progress, `?` a question for you, `✓` a result, `✗` a failure. In replies: `▶ Run` under each bash block, `▶ Run → Claude` to run it and send the output to the model, Mermaid drawn as ASCII, tables redrawn to fit, and copy buttons. A footer file for the status line with today's meetings (Google Calendar connector). |
 | `statusline` | A status line script for the lower bar, see [Status line](#status-line). |
 | `job-tags` | Puts a category (code, review, data, meeting, research, general) before each background job's name, from its first prompt, and names the job again after `/clear`. |
 
@@ -16,17 +16,33 @@ Mods for Claude Code in the terminal.
 
 ![activity-pane: Run → Claude runs make test, shows the failure, and Claude answers](demos/activity-pane-run.svg)
 
-### activity-pane: Files pane
+### activity-pane: Files and PRs
 
-The `Files 3 · PRs 1 ›` button at the end of the mode line opens the pane: the PRs of the session, the files changed, and a diff for each.
+`Files 3 ›` opens the files changed in the session, with added and removed lines in one column at the right; a long path keeps its file name and drops leading folders as `…/`. A file opens its diff. `PRs 1 ›` opens the PRs of the session with their lines, checks (`✔`, `7/9` running, `✗` failing) and review, colored by status; a PR opens on Graphite.
 
-![activity-pane: the Files button opens a pane with PRs and files, then a file's diff](demos/activity-pane-files.svg)
+![activity-pane: the Files button opens the changed files with line counts, then a diff, then the PRs pane with checks and review](demos/activity-pane-files.svg)
+
+### activity-pane: Sessions
+
+The session counts on the status line (`▶` working, `?` waiting for you, `✓` done) open the Sessions pane, from `claude agents --json`. `⧉` copies `claude attach <id>`, `✗` stops the session's process (a working one asks first); the conversation is kept. Your own session is marked `this one`.
+
+![activity-pane: the session counts open the Sessions pane, and ✗ stops a waiting session](demos/activity-pane-sessions.svg)
+
+### activity-pane: Model, Effort and Context
+
+The model and the effort on the status line open a one-line popup that runs `/model` or `/effort`. `ctx` opens the context window as `/context` draws it: its squares, and a line per category with tokens and share.
+
+![activity-pane: the model popup switches to sonnet, the effort popup to xhigh, then ctx shows the context grid](demos/activity-pane-popups.svg)
+
+### activity-pane: reply icons
+
+![activity-pane: replies start with ▸ for progress, ? for a question and ✓ for a result](demos/activity-pane-replies.svg)
 
 ### statusline
 
-Model, effort and sessions; usage with reset times and cost; today's meetings as links. Drawn by `statusline/statusline.ts` from sample data.
+Model, effort and sessions; the `Files ›` and `PRs ›` buttons on their own line; usage with reset times and cost; today's meetings as links. Drawn by `statusline/statusline.ts` from sample data.
 
-![statusline: three lines under the prompt with the Files button at the right of the first line](demos/statusline.svg)
+![statusline: the model line, the Files and PRs buttons, usage and meetings under the prompt](demos/statusline.svg)
 
 ### job-tags
 
@@ -60,7 +76,7 @@ In the desktop app, where `/plugin` does not run: click + next to the prompt box
 
 ## Status line
 
-`statusline/statusline.ts` draws the lower bar in up to three lines: the model, effort and how many sessions are running (`▶`), waiting (`⏸`) or in a shell (`$`), with a count of 0 left out; context, session and week usage with reset times, and cost; and today's meetings with join links, from the footer file `activity-pane` writes. It keeps room at the right for every mod's footer button (the `buttonWidth` in each `~/.claude/cache/*-footer/<session>.json`), so the Files button stays beside the first line. A line that is too long is cut from the end with `…`, so the cost goes before the reset times, and the meetings show whole with `+N` for the rest. It shows one line when the Files pane is open. It needs [bun](https://bun.sh).
+`statusline/statusline.ts` draws the lower bar in up to four lines: the model, effort and your sessions; a line left empty for the mods' buttons (`Files ›`, `PRs ›`); context, session and week usage with reset times, and cost; and today's meetings with join links, from the footer file `activity-pane` writes. The sessions read `▶` working, `?` waiting for you and `✓` done from the `claude agents --json` list `activity-pane` keeps in `~/.claude/cache/agents.json`; without a fresh one they fall back to `▶` running and `⏸` waiting processes, and a count of 0 is left out. It writes where each item sits to `~/.claude/cache/footer-layout/<session>.json`, so `activity-pane` puts its buttons on their line and makes the model, effort, sessions and `ctx` clickable over their own text. A line that is too long is cut from the end with `…`, so the cost goes before the reset times, and the meetings show whole with `+N` for the rest. It needs [bun](https://bun.sh).
 
 Copy the folder to your Claude config:
 

@@ -7,7 +7,7 @@
 <g class="f0">
 <text x="16" y="54" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">&gt; </text><text x="32.8" y="54" fill="#7f849c" textLength="352.8" lengthAdjust="spacingAndGlyphs">why does the auth test fail on my machine?</text>
 
-<text x="16" y="94" fill="#d97757" textLength="16.8" lengthAdjust="spacingAndGlyphs">● </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
+<text x="16" y="94" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">▸ </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
 
 <text x="32.8" y="134" fill="#b4befe" textLength="75.6" lengthAdjust="spacingAndGlyphs">make test</text>
 
@@ -28,7 +28,7 @@
 <g class="f1">
 <text x="16" y="54" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">&gt; </text><text x="32.8" y="54" fill="#7f849c" textLength="352.8" lengthAdjust="spacingAndGlyphs">why does the auth test fail on my machine?</text>
 
-<text x="16" y="94" fill="#d97757" textLength="16.8" lengthAdjust="spacingAndGlyphs">● </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
+<text x="16" y="94" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">▸ </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
 
 <text x="32.8" y="134" fill="#b4befe" textLength="75.6" lengthAdjust="spacingAndGlyphs">make test</text>
 
@@ -49,7 +49,7 @@
 <g class="f2">
 <text x="16" y="54" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">&gt; </text><text x="32.8" y="54" fill="#7f849c" textLength="352.8" lengthAdjust="spacingAndGlyphs">why does the auth test fail on my machine?</text>
 
-<text x="16" y="94" fill="#d97757" textLength="16.8" lengthAdjust="spacingAndGlyphs">● </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
+<text x="16" y="94" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">▸ </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
 
 <text x="32.8" y="134" fill="#b4befe" textLength="75.6" lengthAdjust="spacingAndGlyphs">make test</text>
 
@@ -70,7 +70,7 @@
 <g class="f3">
 <text x="16" y="54" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">&gt; </text><text x="32.8" y="54" fill="#7f849c" textLength="352.8" lengthAdjust="spacingAndGlyphs">why does the auth test fail on my machine?</text>
 
-<text x="16" y="94" fill="#d97757" textLength="16.8" lengthAdjust="spacingAndGlyphs">● </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
+<text x="16" y="94" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">▸ </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
 
 <text x="32.8" y="134" fill="#b4befe" textLength="75.6" lengthAdjust="spacingAndGlyphs">make test</text>
 
@@ -91,7 +91,7 @@
 <g class="f4">
 <text x="16" y="54" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">&gt; </text><text x="32.8" y="54" fill="#7f849c" textLength="352.8" lengthAdjust="spacingAndGlyphs">why does the auth test fail on my machine?</text>
 
-<text x="16" y="94" fill="#d97757" textLength="16.8" lengthAdjust="spacingAndGlyphs">● </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
+<text x="16" y="94" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">▸ </text><text x="32.8" y="94" fill="#cdd6f4" textLength="369.6" lengthAdjust="spacingAndGlyphs">Run the suite and look at the first failure:</text>
 
 <text x="32.8" y="134" fill="#b4befe" textLength="75.6" lengthAdjust="spacingAndGlyphs">make test</text>
 
@@ -103,7 +103,7 @@
 <text x="16" y="274" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">&gt; </text><text x="32.8" y="274" fill="#d97757" textLength="126.0" lengthAdjust="spacingAndGlyphs">activity-pane: </text><text x="158.8" y="274" fill="#7f849c" textLength="369.6" lengthAdjust="spacingAndGlyphs">I ran this command from your reply (exit 2):</text>
 <text x="16" y="294" fill="#7f849c" textLength="260.4" lengthAdjust="spacingAndGlyphs">  make test · 3 lines of output</text>
 
-<text x="16" y="334" fill="#d97757" textLength="16.8" lengthAdjust="spacingAndGlyphs">● </text><text x="32.8" y="334" fill="#cdd6f4" textLength="588.0" lengthAdjust="spacingAndGlyphs">The key in .env.test expired, so sign-in returns 401. I will point the</text>
+<text x="16" y="334" fill="#7f849c" textLength="16.8" lengthAdjust="spacingAndGlyphs">▸ </text><text x="32.8" y="334" fill="#cdd6f4" textLength="588.0" lengthAdjust="spacingAndGlyphs">The key in .env.test expired, so sign-in returns 401. I will point the</text>
 <text x="32.8" y="354" fill="#cdd6f4" textLength="268.8" lengthAdjust="spacingAndGlyphs">test at the fixture key instead.</text>
 <text x="16" y="374" fill="#585b70" textLength="772.8" lengthAdjust="spacingAndGlyphs">╭──────────────────────────────────────────────────────────────────────────────────────────╮</text>
 <text x="16" y="394" fill="#585b70" textLength="8.4" lengthAdjust="spacingAndGlyphs">│</text><text x="24.4" y="394" fill="#7f849c" textLength="25.2" lengthAdjust="spacingAndGlyphs"> &gt; </text><text x="780.4" y="394" fill="#585b70" textLength="8.4" lengthAdjust="spacingAndGlyphs">│</text>
