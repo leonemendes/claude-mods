@@ -149,8 +149,11 @@ test('a plain Run sends nothing until Send to Claude is pressed', async ($, on) 
   await msg.unmount()
 })
 
-test('only PRs created in the session are listed, and a press opens its Graphite page', async ($, on) => {
+test('only PRs created in the session are listed, a press opens its Graphite page, and ⧉ copies one link or all of them', async ($, on) => {
   base(on)
+  const copied: string[] = []
+  on('ui.copy', (_: unknown, e: any) => (copied.push(e.text), { value: { isCopied: true } }))
+  on('ui.toast', () => ({ value: undefined }))
   const outputs: Record<string, string> = {
     'gh pr create --fill': 'https://github.com/acme/app/pull/42\n',
     'gh pr view 9': 'https://github.com/acme/app/pull/9',
@@ -167,9 +170,12 @@ test('only PRs created in the session are listed, and a press opens its Graphite
 
   const ui = await $.ui.mount(PR_PANE)
   const rows = await ui.findAll({ type: 'Button' })
-  expect(rows.map((one: any) => one.text)).toEqual(['acme/app#42', 'acme/app#43'])
-  await ui.press({ key: rows[1]!.key! })
+  expect(rows.map((one: any) => one.text)).toEqual(['⧉ Copy all', 'acme/app#42', '⧉', 'acme/app#43', '⧉'])
+  await ui.press({ key: 'pr:acme/app#43' })
   expect(argvs.at(-1)).toEqual(['open', 'https://app.graphite.com/github/pr/acme/app/43'])
+  await ui.press({ key: 'copy:acme/app#42' })
+  await ui.press({ key: 'pr-copy-all' })
+  expect(copied).toEqual(['https://app.graphite.com/github/pr/acme/app/42', 'https://app.graphite.com/github/pr/acme/app/42\nhttps://app.graphite.com/github/pr/acme/app/43'])
   await ui.unmount()
 
 })
@@ -244,7 +250,7 @@ test('a new PR gets its title, line counts, checks and review drawn in color', a
 
   expect(argvs.at(-1)?.slice(-2)).toEqual(['acme/app', '1078'])
   const ui = await $.ui.mount(PR_PANE)
-  const row = (await ui.find({ type: 'Button' })) as any
+  const row = (await ui.find({ type: 'Button', key: 'pr:acme/app#1078' } as never)) as any
   expect(row?.text).toBe('#1078 fix(billing): balance')
   const texts = (await ui.findAll({ type: 'Text' })).map((one: any) => [one.text, one.props?.color ?? one.color])
   expect(texts).toEqual(expect.arrayContaining([['+86', 'success'], ['-5', 'error'], ['2/3', 'warning'], ['approved', 'success']]))

@@ -554,14 +554,25 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
+        <Box flexDirection="row">
+          <Box flexGrow={1} />
+          <Button key="pr-copy-all" plain hover={hover('pr-copy-all')} label={pulls.length === 1 ? '⧉ Copy link' : '⧉ Copy all'} onPress={() => copy($, pulls.map(graphiteUrl).join('\n'), e.surface)} />
+        </Box>
         {pulls.map(pr => {
           const status = statuses[prKey(pr)]
           const scope = `pr:${prKey(pr)}`
+          const copyOne = <Button key={`copy:${prKey(pr)}`} plain hover={hover(`copy:${prKey(pr)}`)} label="⧉" onPress={() => copy($, graphiteUrl(pr), e.surface)} />
           if (!status) {
-            return <Button key={scope} plain hover={hover(scope)} label={clip(`${pr.owner}/${pr.repo}#${pr.number}`, width)} onPress={() => openUrl($, graphiteUrl(pr))} />
+            return (
+              <Box flexDirection="row" gap={1}>
+                <Button key={scope} plain hover={hover(scope)} label={clip(`${pr.owner}/${pr.repo}#${pr.number}`, width - 3)} onPress={() => openUrl($, graphiteUrl(pr))} />
+                <Box flexGrow={1} />
+                {copyOne}
+              </Box>
+            )
           }
           const parts = statusParts(status)
-          const room = width - parts.reduce((sum, part) => sum + part.text.length + 1, 0)
+          const room = width - parts.reduce((sum, part) => sum + part.text.length + 1, 0) - 3
           const name = `${isMultiRepo ? pr.repo : ''}#${pr.number} ${status.title}`
 
           return (
@@ -570,6 +581,8 @@ export const register: Register = on => {
               {parts.map(part => (
                 <Text color={part.color}>{part.text}</Text>
               ))}
+              <Box flexGrow={1} />
+              {copyOne}
             </Box>
           )
         })}

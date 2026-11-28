@@ -316,9 +316,11 @@ function filesDemo(): Demo {
     L(s("-  return redirect('/')", { c: C.red })),
     L(s("+  return redirect(safePath(next))", { c: C.green })),
   ];
+  const copyAt = (line: Line): Line => [...padTo(line, inner - 1), s("⧉", { c: C.blue })];
   const prs: Line[] = [
-    L(s("#42 fix(auth): keep the next path after sign-in", { c: C.blue }), s(" +43 ", { c: C.green }), s("-13 ", { c: C.red }), s("✔ ", { c: C.green }), s("approved", { c: C.green })),
-    L(s("#43 feat(auth): remember the last sign-in method", { c: C.blue }), s(" +88 ", { c: C.green }), s("-2 ", { c: C.red }), s("7/9 ", { c: C.yellow }), s("needs review", { d: true })),
+    [...padTo([], inner - 10), s("⧉ Copy all", { c: C.blue })],
+    copyAt(L(s("#42 fix(auth): keep the next path after sign-in", { c: C.blue }), s(" +43 ", { c: C.green }), s("-13 ", { c: C.red }), s("✔ ", { c: C.green }), s("approved", { c: C.green }))),
+    copyAt(L(s("#43 feat(auth): remember the last sign-in method", { c: C.blue }), s(" +88 ", { c: C.green }), s("-2 ", { c: C.red }), s("7/9 ", { c: C.yellow }), s("needs review", { d: true }))),
   ];
   const frame = (popup: Line[], pressed: Pressed, ms: number): Frame => ({ lines: screen(chat, popup, cols, rows, pressed), ms });
 
