@@ -9,7 +9,7 @@ import { buildDiff } from './diff'
 import type { Block } from './blocks'
 import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
 import { replyIcon } from './icon'
-import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons } from './sessions'
+import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
 import { fetchStatus, lineCounts, statusColor } from './prs'
 
 const PANE = 'activity'
@@ -324,6 +324,13 @@ export const register: Register = on => {
 
     return { text: 'Files pane opened.' }
   })
+
+  on('ui.open', async ($, e, next) => {
+    const opened = await next(e)
+    await yieldToOtherPane($, e.id)
+
+    return opened
+  }).catch(($, e, next) => next(e))
 
   on('ui.close', async ($, e, next) => {
     const closed = await next(e)

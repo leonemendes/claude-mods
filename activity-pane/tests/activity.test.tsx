@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { replyIcon } from '../hooks/icon'
-import { contextGrid, formatTokens } from '../hooks/sessions'
+import { OWN_PANES, contextGrid, formatTokens } from '../hooks/sessions'
 import { lineCounts, parseStatus, statusColor } from '../hooks/prs'
 
 test('a reply gets ✓ for a result, ✗ for a failure, ? for a question or input need, ▸ otherwise', () => {
@@ -768,4 +768,9 @@ test('closing a popup clears its status line highlight and disarms a pending ✗
   expect(argvs.flat()).not.toContain('stop')
   await pane.unmount()
   await footer.unmount()
+})
+
+test('the mod knows its own panes, so only a pane from another mod (like Compass) makes it yield', () => {
+  expect([...OWN_PANES].sort()).toEqual(['activity', 'context', 'model', 'prs', 'sessions'])
+  expect(OWN_PANES.has('session-compass')).toBe(false)
 })
