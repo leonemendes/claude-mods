@@ -7,6 +7,7 @@ Mods for Claude Code in the terminal.
 | `activity-pane` | `Files ›` and `PRs ›` buttons under the status line: the files changed with their added and removed lines and a diff for each, and the PRs of the session with their checks and review. The status line's model and effort, session counts and `ctx` open small popups: pick a model and an effort, see your background sessions and stop one, or see the context window as `/context` draws it. One popup at a time, each with a centered title; Esc closes it. Each reply starts with an icon: `▸` progress, `?` a question for you, `✓` a result, `✗` a failure. In replies: `▶ Run` under each bash block, `▶ Run → Claude` to run it and send the output to the model, Mermaid drawn as ASCII, tables redrawn to fit, and copy buttons. A footer file for the status line with today's meetings (Google Calendar connector). |
 | `statusline` | A status line script for the lower bar, see [Status line](#status-line). |
 | `job-tags` | Puts a category (code, review, data, meeting, research, general) before each background job's name, from its first prompt, and names the job again after `/clear`. |
+| `session-compass` | Keeps the session's objective and progress in view: a band above the prompt, a `◎ Compass ›` button under the status line, a pane with the steps you can tick by hand, and a `/compass` card. By [Tony Wu](https://github.com/tonywu71), see [Credits](#credits). |
 
 ## Demos
 
@@ -62,6 +63,10 @@ At the prompt of a terminal session:
 /plugin install job-tags --marketplace leonemendes/claude-mods
 ```
 
+```
+/plugin install session-compass --marketplace leonemendes/claude-mods
+```
+
 From a shell:
 
 ```bash
@@ -70,6 +75,10 @@ claude plugin install activity-pane --marketplace leonemendes/claude-mods
 
 ```bash
 claude plugin install job-tags --marketplace leonemendes/claude-mods
+```
+
+```bash
+claude plugin install session-compass --marketplace leonemendes/claude-mods
 ```
 
 In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `leonemendes/claude-mods`, then Add plugin.
@@ -99,3 +108,7 @@ claude plugin validate activity-pane
 ```bash
 claude plugin test activity-pane
 ```
+
+## Credits
+
+`session-compass` is [Tony Wu](https://github.com/tonywu71)'s [session-compass](https://github.com/tonywu71/session-compass), MIT licensed. This copy keeps his license and his commits (brought in with `git subtree`, so `git log -- session-compass` shows them under his name) and adds the changes listed from 0.2.0 in [its changelog](session-compass/CHANGELOG.md): the footer button, steps you can tick by hand, hover, and giving way to other mods' panes. For his original, the docs site and the demo, see [his repository](https://github.com/tonywu71/session-compass).

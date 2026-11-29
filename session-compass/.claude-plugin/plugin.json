@@ -1,0 +1,11 @@
+{
+  "name": "session-compass",
+  "version": "0.2.0",
+  "description": "Keeps the session objective in view: a band above the prompt, a side pane and a /compass card",
+  "author": { "name": "Tony Wu" },
+  "homepage": "https://tonywu71.github.io/session-compass/",
+  "repository": "https://github.com/tonywu71/session-compass",
+  "license": "MIT",
+  "keywords": ["objective", "progress", "summary", "pane", "mod"],
+  "types": "./types/index.d.ts"
+}

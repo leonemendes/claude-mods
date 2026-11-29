@@ -3,6 +3,7 @@
   "owner": { "name": "Leone Almendro Mendes" },
   "plugins": [
     { "name": "activity-pane", "source": "./activity-pane" },
-    { "name": "job-tags", "source": "./job-tags" }
+    { "name": "job-tags", "source": "./job-tags" },
+    { "name": "session-compass", "source": "./session-compass" }
   ]
 }
