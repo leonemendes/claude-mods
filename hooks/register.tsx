@@ -517,7 +517,7 @@ export const register: Register = (on) => {
     const { Box, Button } = $.ui.resolve(e)
     const label = buttonLabel(await read($, summary))
     const below = await next(e)
-    const button = <Button key="open-compass" plain label={label} onPress={() => _togglePane($)} />
+    const button = <Button key="open-compass" plain hover={{ scope: 'compass-open', color: 'suggestion', bold: true, inverse: false }} label={label} onPress={() => _togglePane($)} />
     const slot = await _footerSlot($)
     const columns = e.viewport?.columns
     if (slot === undefined || columns === undefined) {
@@ -699,7 +699,7 @@ export const register: Register = (on) => {
     ) => (
       <Box flexDirection="column">
         <Box justifyContent="space-between">
-          <Button key={key} hotkey={hotkey} plain onPress={() => toggle(key)}>
+          <Button key={key} hotkey={hotkey} plain hover={{ scope: `compass-${key}`, color: 'suggestion', bold: true, inverse: false }} onPress={() => toggle(key)}>
             <Text color={color} bold>
               {open[key] ? '▾' : '▸'} {name}
             </Text>
@@ -745,6 +745,7 @@ export const register: Register = (on) => {
               key="all"
               hotkey="a"
               plain
+              hover={{ scope: 'compass-all', color: 'suggestion', bold: true, inverse: false }}
               dimColor
               label={isAllOpen ? 'collapse all' : 'expand all'}
               onPress={() => setAll(!isAllOpen)}
