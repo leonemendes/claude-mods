@@ -30,7 +30,7 @@ export type Run = {
 
 export type Drawing = { isDrawn: boolean; text: string }
 
-export type Agent = { id: string; sessionId: string; name: string; state: string; startedAt: number; kind?: string; cwd?: string }
+export type Agent = { id: string; sessionId: string; name: string; state: string; startedAt: number; activeAt?: number; kind?: string; cwd?: string }
 
 export type Picked = { model?: string; effort?: string; at: number }
 
