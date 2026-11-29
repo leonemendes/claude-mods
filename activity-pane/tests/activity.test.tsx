@@ -838,3 +838,21 @@ test('the Run buttons are colored like the demo: blue to run, the result mark gr
   expect(await color('✓ Sent to Claude')).toBe('success')
   await msg.unmount()
 })
+
+test('each session shows when it was last active and when it was opened, under a header', async ($, on) => {
+  base(on)
+  const argvs: string[][] = []
+  sessionFakes(on, argvs, [])
+  const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000).toISOString()
+  on('fs.read', (_: unknown, e: any) => ({ value: String(e.path).endsWith('/jobs/aaaaaaaa/state.json') ? JSON.stringify({ updatedAt: twoHoursAgo }) : '' }))
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await new Promise(resolve => (globalThis as any).setTimeout(resolve, 20))
+
+  const ui = await $.ui.mount(SESSIONS)
+  const texts = (await ui.findAll({ type: 'Text' })).map((one: any) => String(one.text))
+  expect(texts.some(text => /active +opened$/.test(text))).toBe(true)
+  expect(texts).toContain('    2h ')
+  expect(texts).toContain('     – ')
+  expect(texts.filter(text => /^ *\d+d $/.test(text)).length).toBeGreaterThan(0)
+  await ui.unmount()
+})

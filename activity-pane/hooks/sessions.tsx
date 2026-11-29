@@ -22,6 +22,7 @@ const GROUPS = [
 ]
 const ROW_KEYS = ['model', 'effort', 'sessions', 'ctx', 'calendar']
 const ACTIONS_WIDTH = '⧉ ✗ stop?'.length
+const AGE_WIDTH = 'opened'.length
 
 const agents = atom({ plugin: 'activity-pane', key: 'agents' } as const, [])
 const pendingStop = atom({ plugin: 'activity-pane', key: 'pendingStop' } as const, null)
@@ -54,7 +55,7 @@ async function loadAgents($: EngineInterface, isForced = false): Promise<void> {
   try {
     const ran = await $.process.run(['/bin/zsh', '-lc', 'claude agents --json'], { timeoutMs: 30_000 })
     if (ran.exitCode !== 0) return
-    const list = JSON.parse(ran.stdout) as Agent[]
+    const list = await Promise.all((JSON.parse(ran.stdout) as Agent[]).map(one => withActivity($, one)))
     await update($, agents, () => list)
     await $.fs.write(path, JSON.stringify({ at: Date.now(), agents: list }))
   } catch {
@@ -261,14 +262,15 @@ export function sessions(on: Parameters<Register>[0]): void {
     const me = await $.session.id()
     const width = Math.max(30, e.props.bodyColumns)
     const now = Date.now()
-    const nameRoom = Math.max(10, width - 3 - 5 - ACTIONS_WIDTH)
+    const nameRoom = Math.max(10, width - 3 - 2 * (AGE_WIDTH + 1) - ACTIONS_WIDTH)
 
     const row = (one: Agent) => {
       const isMe = one.sessionId === me
       return (
         <Box flexDirection="row">
           <Text>{`  ${clip(one.name, nameRoom).padEnd(nameRoom)} `}</Text>
-          <Text dimColor>{`${age(one.startedAt, now).padStart(4)} `}</Text>
+          <Text>{`${(one.activeAt === undefined ? '–' : age(one.activeAt, now)).padStart(AGE_WIDTH)} `}</Text>
+          <Text dimColor>{`${age(one.startedAt, now).padStart(AGE_WIDTH)} `}</Text>
           <Box width={ACTIONS_WIDTH} flexShrink={0} flexDirection="row" justifyContent="flex-end" gap={1}>
             {isMe ? (
               <Text dimColor>this one</Text>
@@ -290,8 +292,11 @@ export function sessions(on: Parameters<Register>[0]): void {
     return (
       <Box flexDirection="column">
         {list.length === 0 && <Text dimColor>No background sessions.</Text>}
+        {list.length > 0 && <Text dimColor>{`${' '.repeat(nameRoom + 3)}${'active'.padStart(AGE_WIDTH)} ${'opened'.padStart(AGE_WIDTH)}`}</Text>}
         {GROUPS.map(group => {
-          const members = list.filter(one => (group.state === 'done' ? !['blocked', 'working'].includes(one.state) : one.state === group.state))
+          const members = list
+            .filter(one => (group.state === 'done' ? !['blocked', 'working'].includes(one.state) : one.state === group.state))
+            .sort((a, b) => (group.state === 'done' ? (b.activeAt ?? b.startedAt) - (a.activeAt ?? a.startedAt) : 0))
           if (members.length === 0) return null
           const isFolded = group.state === 'done' && !isDoneOpen
           const header = (
@@ -472,4 +477,16 @@ async function calendarPane($: EngineInterface, e: RenderInput<'Pane'>) {
     )
 
   return titled(ui, 'Calendar', e.props.bodyColumns, body)
+}
+
+// A background session's job file changes with its state, so its updatedAt is when it was last active.
+async function withActivity($: EngineInterface, one: Agent): Promise<Agent> {
+  if (!ID.test(one.id)) return one
+  try {
+    const state = JSON.parse(await $.fs.read(`${$.plugin.root}/../../jobs/${one.id}/state.json`)) as { updatedAt?: string }
+    const at = Date.parse(state.updatedAt ?? '')
+    return Number.isFinite(at) ? { ...one, activeAt: at } : one
+  } catch {
+    return one
+  }
 }
