@@ -32,6 +32,8 @@ const answeredPrompts = atom({ plugin: 'session-compass', key: 'answeredPrompts'
 const coveredPrompts = atom({ plugin: 'session-compass', key: 'coveredPrompts' } as const, 0)
 // The fork replays the last request, not its reply, so the turn's answer goes in the prompt.
 const lastAnswer = atom({ plugin: 'session-compass', key: 'lastAnswer' } as const, '')
+// Steps the user checked by hand, by stepKey; a refresh keeps them done.
+const checked = atom({ plugin: 'session-compass', key: 'checked' } as const, {})
 // Keeps the end of a long answer, where its questions usually are; summarize it if that misses too much.
 const ANSWER_CHARS = 4000
 
@@ -115,13 +117,17 @@ async function _forkOnce($: EngineInterface): Promise<void> {
   const turnNumber = await read($, turn)
   const seenPrompts = await read($, answeredPrompts)
   const answer = await read($, lastAnswer)
+  const marks = await read($, checked)
+  const marked = previous === null ? [] : previous.steps.filter((step) => marks[stepKey(step.text)]).map((step) => step.text)
   let prompt = SUMMARY_PROMPT
   if (answer !== '') prompt += `\n\nYour last reply in this session:\n${answer.slice(-ANSWER_CHARS)}`
   if (previous !== null) prompt += `\n\nPrevious summary:\n${JSON.stringify(previous)}`
+  if (marked.length > 0) prompt += `\n\nThe user checked these steps as done by hand; keep them done with the same wording:\n${marked.map((text) => `- ${text}`).join('\n')}`
   const reply = await $.model.fork({ prompt })
   if (!reply.isAnswered || started !== generation) return
-  const next = parseSummary(reply.text, turnNumber)
-  if (next === null) return
+  const parsed = parseSummary(reply.text, turnNumber)
+  if (parsed === null) return
+  const next = { ...parsed, steps: applyChecks(parsed.steps, await read($, checked)) }
   await _syncFooter($, next)
   await update($, summary, () => next)
   await update($, coveredPrompts, () => seenPrompts)
@@ -158,7 +164,37 @@ async function _reset($: EngineInterface): Promise<void> {
   await update($, answeredPrompts, () => 0)
   await update($, coveredPrompts, () => 0)
   await update($, lastAnswer, () => '')
+  await update($, checked, () => ({}))
   await _syncFooter($)
+}
+
+export function stepKey(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+// Steps the user ticked stay done; if that leaves none in progress, the first open one becomes current.
+export function applyChecks(steps: Step[], marks: Record<string, boolean>): Step[] {
+  const next = steps.map((step) => (marks[stepKey(step.text)] ? { ...step, status: 'done' as const } : step))
+  if (!next.some((step) => step.status === 'doing')) {
+    const open = next.findIndex((step) => step.status === 'todo')
+    if (open !== -1) next[open] = { ...next[open]!, status: 'doing' }
+  }
+  return next
+}
+
+async function _toggleStep($: EngineInterface, text: string): Promise<void> {
+  const value = await read($, summary)
+  const step = value?.steps.find((one) => one.text === text)
+  if (!value || !step) return
+  const isTicking = step.status !== 'done'
+  const marks = { ...(await read($, checked)) }
+  delete marks[stepKey(text)]
+  if (isTicking) marks[stepKey(text)] = true
+  await update($, checked, () => marks)
+  const steps = isTicking ? value.steps : value.steps.map((one) => (one.text === text ? { ...one, status: 'todo' as const } : one))
+  const next = { ...value, steps: applyChecks(steps, marks) }
+  await _syncFooter($, next)
+  await update($, summary, () => next)
 }
 
 // The fork's reply is model output: take the outermost {...} and drop it if it is not valid JSON.
@@ -679,9 +715,8 @@ export const register: Register = (on) => {
     // The space before the count takes 1 column.
     const barCells = Math.max(0, Math.min(PANE_BAR_CELLS, columns - 1 - countText.length))
     const isComplete = _isComplete(value.steps)
-    const doneSteps = value.steps.filter((step) => step.status === 'done').map((step) => step.text)
     const folds: (keyof Sections)[] = [
-      ...(done > 0 ? ['done' as const] : []),
+      ...(value.steps.length > 0 ? ['done' as const] : []),
       ...(value.decisions.length > 0 ? ['decisions' as const] : []),
       ...(value.parked.length > 0 ? ['parked' as const] : []),
     ]
@@ -732,7 +767,27 @@ export const register: Register = (on) => {
         </Box>
         {folds.length > 0 && (
           <Box marginTop={1} flexDirection="column">
-            {done > 0 && fold('done', 'p', DONE, 'DONE', `${done} steps`, '✓', doneSteps)}
+            {value.steps.length > 0 && (
+              <Box flexDirection="column">
+                <Box justifyContent="space-between">
+                  <Button key="done" hotkey="p" plain hover={{ scope: 'compass-done', color: 'suggestion', bold: true, inverse: false }} onPress={() => toggle('done')}>
+                    <Text color={DONE} bold>
+                      {open.done ? '▾' : '▸'} STEPS
+                    </Text>
+                  </Button>
+                  <Text dimColor>{`${done}/${value.steps.length}`}</Text>
+                </Box>
+                {open.done &&
+                  value.steps.map((step, i) => (
+                    <Button key={`step:${i}`} plain hover={{ scope: `compass-step-${i}`, color: 'suggestion', bold: true, inverse: false }} onPress={() => _toggleStep($, step.text)}>
+                      <Text color={step.status === 'done' ? DONE : undefined}>{step.status === 'done' ? '☑ ' : '☐ '}</Text>
+                      <Text dimColor={step.status === 'done'} bold={step.status === 'doing'}>
+                        {step.text}
+                      </Text>
+                    </Button>
+                  ))}
+              </Box>
+            )}
             {value.decisions.length > 0 &&
               fold('decisions', 'd', NEXT, 'DECIDED', String(value.decisions.length), '◇', value.decisions)}
             {value.parked.length > 0 &&

@@ -27,6 +27,7 @@ declare module 'claude-code' {
       answeredPrompts: number
       coveredPrompts: number
       lastAnswer: string
+      checked: Record<string, boolean>
     }
   }
 }

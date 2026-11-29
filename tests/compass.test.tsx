@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { buttonLabel, formatCard, parseCard, parseSummary } from '../hooks/register'
+import { applyChecks, buttonLabel, formatCard, parseCard, parseSummary, stepKey } from '../hooks/register'
 
 const reply = (title: string, current: string) => `Here you go:
 {"title": "${title}", "objective": "Move SFT dataloading from JSONL to Lance",
@@ -39,6 +39,7 @@ const BAND = {
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
+    isCollapsed: false,
     isWorking: false,
     maxRows: 6,
     bodyColumns: 80,
@@ -359,4 +360,42 @@ test('the footer button shows progress, toggles the pane at full size, keeps the
   expect(closes).toBe(1)
   expect(writes.at(-1)?.data.isCompact).toBe(false)
   await footer.unmount()
+})
+
+test('applyChecks keeps ticked steps done and moves the current step to the next open one', () => {
+  const steps = [
+    { text: 'Write converter', status: 'done' as const },
+    { text: 'Swap reader', status: 'doing' as const },
+    { text: 'Benchmark throughput', status: 'todo' as const },
+  ]
+  expect(applyChecks(steps, { [stepKey('Swap  reader ')]: true }).map((step) => step.status)).toEqual(['done', 'done', 'doing'])
+  expect(applyChecks(steps, {}).map((step) => step.status)).toEqual(['done', 'doing', 'todo'])
+})
+
+test('a step ticked by hand in the STEPS list stays done through a refresh, and unticking reopens it', async ($, on) => {
+  const prompts: string[] = []
+  on('command.register', () => ({ value: { command: 'compass' } }))
+  on('model.fork', (_, e) => {
+    prompts.push(e.prompt)
+    return { value: { isAnswered: true, text: REPLY, usage: USAGE } } as const
+  })
+  await $.command.run({ ...COMMAND, args: 'refresh' })
+
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await pane.press({ key: 'done' })
+  expect((await pane.find({ type: 'Text', text: /^1\/3$/ }))?.text).toBe('1/3')
+  await pane.press({ key: 'step:1' })
+  expect((await pane.find({ type: 'Text', text: /^2\/3$/ }))?.text).toBe('2/3')
+  expect((await pane.find({ type: 'Text', text: /step 3 of 3/ }))?.text).toBe('step 3 of 3')
+
+  await $.command.run({ ...COMMAND, args: 'refresh' })
+  expect(prompts.at(-1)).toContain('checked these steps as done by hand')
+  expect(prompts.at(-1)).toContain('- Swap reader')
+  expect((await pane.find({ type: 'Text', text: /^2\/3$/ }))?.text).toBe('2/3')
+
+  await pane.press({ key: 'step:1' })
+  expect((await pane.find({ type: 'Text', text: /^1\/3$/ }))?.text).toBe('1/3')
+  await $.command.run({ ...COMMAND, args: 'refresh' })
+  expect(prompts.at(-1)).not.toContain('by hand')
+  await pane.unmount()
 })
