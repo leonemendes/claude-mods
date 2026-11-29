@@ -268,6 +268,7 @@ async function closeFile($: EngineInterface, path: string): Promise<void> {
 }
 
 const RUN_MARK: Record<Run['status'], string> = { running: '…', done: '✓', failed: '✗' }
+const RUN_COLOR: Record<Run['status'], string> = { running: 'subtle', done: 'success', failed: 'error' }
 
 function clip(text: string, width: number): string {
   return text.length > width ? text.slice(0, Math.max(1, width - 1)) + '…' : text
@@ -397,12 +398,28 @@ export const register: Register = on => {
           <Box flexDirection="column" marginBottom={1}>
             <Markdown text={block.text} />
             <Box flexDirection="row" gap={2}>
-              <Button key={`run:${i}`} plain label={run ? `${RUN_MARK[run.status]} Run again` : '▶ Run'} onPress={() => runCommand($, id, block.command)} />
-              {!run && <Button key={`run-send:${i}`} plain label="▶ Run → Claude" onPress={() => runCommand($, id, block.command, true)} />}
-              {run && run.status !== 'running' && (
-                <Button key={`send:${i}`} plain label={run.sent ? '✓ Sent to Claude' : '↑ Send to Claude'} onPress={() => sendRun($, id, block.command)} />
+              {run ? (
+                <Button key={`run:${i}`} plain hover={hover(`${e.requestId}:run:${i}`)} onPress={() => runCommand($, id, block.command)}>
+                  <Text color={RUN_COLOR[run.status]}>{RUN_MARK[run.status]}</Text> Run again
+                </Button>
+              ) : (
+                <Button key={`run:${i}`} plain hover={hover(`${e.requestId}:run:${i}`)} onPress={() => runCommand($, id, block.command)}>
+                  <Text color="suggestion">▶ Run</Text>
+                </Button>
               )}
-              <Button key={`copy-src:${i}`} plain hover={hover(`${e.requestId}:copy-src:${i}`, 'claude')} label="⧉ Copy" onPress={() => copy($, block.command, e.surface)} />
+              {!run && (
+                <Button key={`run-send:${i}`} plain hover={hover(`${e.requestId}:run-send:${i}`)} onPress={() => runCommand($, id, block.command, true)}>
+                  <Text color="suggestion">▶ Run → Claude</Text>
+                </Button>
+              )}
+              {run && run.status !== 'running' && (
+                <Button key={`send:${i}`} plain hover={hover(`${e.requestId}:send:${i}`)} onPress={() => sendRun($, id, block.command)}>
+                  <Text color={run.sent ? 'success' : 'suggestion'}>{run.sent ? '✓ Sent to Claude' : '↑ Send to Claude'}</Text>
+                </Button>
+              )}
+              <Button key={`copy-src:${i}`} plain hover={hover(`${e.requestId}:copy-src:${i}`, 'claude')} onPress={() => copy($, block.command, e.surface)}>
+                <Text color="suggestion">⧉ Copy</Text>
+              </Button>
             </Box>
             {run &&
               (run.output || 'running…')
