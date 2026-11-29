@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { formatCard, parseCard, parseSummary } from '../hooks/register'
+import { buttonLabel, formatCard, parseCard, parseSummary } from '../hooks/register'
 
 const reply = (title: string, current: string) => `Here you go:
 {"title": "${title}", "objective": "Move SFT dataloading from JSONL to Lance",
@@ -311,4 +311,52 @@ test('/compass refresh while a turn-started fork runs answers at once instead of
   await settle(() => false)
   expect(forks).toBe(1)
   expect((await $.command.run({ ...COMMAND, args: '' })).text).toContain('after turn 1')
+})
+
+test('the footer button shows progress, toggles the pane at full size, keeps the row beneath, and tells the status line its width', async ($, on) => {
+  const opened: { columns?: number; rows?: number }[] = []
+  const writes: { path: string; data: { buttonWidth: number; isCompact: boolean } }[] = []
+  let closes = 0
+  on('command.register', () => ({ value: { command: 'compass' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.write', (_, e) => (writes.push({ path: e.path, data: JSON.parse(e.text) }), { value: undefined }))
+  on('ui.open', (_, e) => (opened.push(e), { value: { isPlaced: true } }))
+  on('ui.close', () => (closes++, { value: undefined }))
+  on('ui.panes', () => ({
+    value:
+      opened.length > closes ? [{ id: 'session-compass', title: 'Compass', isShown: true, isFocused: true, isPlaced: true }] : [],
+  }))
+  on('ui.render', { component: 'SessionMode' }, ($, e) => {
+    const { Button } = $.ui.resolve(e)
+    return <Button key="open-files" plain label="Files ›" onPress={() => undefined} />
+  })
+  on('model.fork', () => ({ value: { isAnswered: true, text: REPLY, usage: USAGE } }) as const)
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(buttonLabel(null)).toBe('◎ Compass ›')
+  expect(writes.at(-1)?.path).toMatch(/\/cache\/session-compass-footer\/s1\.json$/)
+  expect(writes.at(-1)?.data.buttonWidth).toBe('◎ Compass ›'.length + 1)
+
+  await $.command.run({ ...COMMAND, args: 'refresh' })
+  expect(writes.at(-1)?.data.buttonWidth).toBe('◎ Compass 1/3 ›'.length + 1)
+
+  const footer = await $.ui.mount({
+    plugin: 'session-compass',
+    component: 'SessionMode',
+    surface: 'terminal',
+    props: { modes: [] },
+  } as never)
+  const buttons = await footer.findAll({ type: 'Button' })
+  expect(buttons.map((one) => one.text)).toEqual(['◎ Compass 1/3 ›', 'Files ›'])
+
+  await footer.press({ key: 'open-compass' })
+  expect(opened.length).toBe(1)
+  expect(opened[0]?.columns).toBe(1000)
+  expect(writes.at(-1)?.data.isCompact).toBe(true)
+
+  await footer.press({ key: 'open-compass' })
+  expect(closes).toBe(1)
+  expect(writes.at(-1)?.data.isCompact).toBe(false)
+  await footer.unmount()
 })

@@ -14,6 +14,8 @@ const PANE_BAR_CELLS = 28
 const CARD_BAR_CELLS = 16
 const LABEL_COLUMNS = 11
 const TWO_COLUMN_MIN = 100
+const LARGEST = { rows: 1000, columns: 1000 }
+const FOOTER_GAP = 1
 
 const summary = atom({ plugin: 'session-compass', key: 'summary' } as const, null, { shape: 'summary-2' })
 const sections = atom(
@@ -122,6 +124,7 @@ async function _forkOnce($: EngineInterface): Promise<void> {
   if (next === null) return
   await update($, summary, () => next)
   await update($, coveredPrompts, () => seenPrompts)
+  await _syncFooter($)
 }
 
 async function _forkUntilSettled($: EngineInterface): Promise<void> {
@@ -155,6 +158,7 @@ async function _reset($: EngineInterface): Promise<void> {
   await update($, answeredPrompts, () => 0)
   await update($, coveredPrompts, () => 0)
   await update($, lastAnswer, () => '')
+  await _syncFooter($)
 }
 
 // The fork's reply is model output: take the outermost {...} and drop it if it is not valid JSON.
@@ -399,12 +403,46 @@ function _titleRule(ui: Ui, title: string, columns: number): RenderChildren {
   return <Text dimColor>{`${'─'.repeat(left)} ${title} ${'─'.repeat(side - left)}`}</Text>
 }
 
+export function buttonLabel(value: Summary | null): string {
+  const progress = value === null || value.steps.length === 0 ? '' : ` ${_doneCount(value.steps)}/${value.steps.length}`
+  return `◎ Compass${progress} ›`
+}
+
+async function _isPaneShown($: EngineInterface): Promise<boolean> {
+  return (await $.ui.panes().catch(() => [])).some((one) => one.id === PANE && one.isShown)
+}
+
+async function _syncFooter($: EngineInterface): Promise<void> {
+  try {
+    const path = `${$.plugin.root}/../../cache/session-compass-footer/${await $.session.id()}.json`
+    const buttonWidth = buttonLabel(await read($, summary)).length + FOOTER_GAP
+    await $.fs.write(path, JSON.stringify({ buttonWidth, isCompact: await _isPaneShown($), at: Date.now() }))
+  } catch {
+    return
+  }
+}
+
+async function _openPane($: EngineInterface): Promise<void> {
+  await $.ui.open({ id: PANE, title: 'Compass', focus: true, ...LARGEST })
+  await _syncFooter($)
+}
+
+async function _togglePane($: EngineInterface): Promise<void> {
+  if (await _isPaneShown($)) {
+    await $.ui.close({ id: PANE })
+    await _syncFooter($)
+    return
+  }
+  await _openPane($)
+}
+
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'compass',
       description: 'Print the session summary card. refresh: write a new summary first. pane: open the side pane',
     })
+    await _syncFooter($)
     return next(e)
   })
 
@@ -433,7 +471,7 @@ export const register: Register = (on) => {
   on('command.run', { command: 'compass' }, async ($, e) => {
     const arg = e.args.trim()
     if (arg === 'pane') {
-      await $.ui.open({ id: PANE, title: 'Compass', focus: true })
+      await _openPane($)
       return { text: 'Compass pane opened. Esc returns to the prompt.' }
     }
     // A command hook's time limit keeps running while it awaits a fork another hook started, so do not join it.
@@ -442,6 +480,19 @@ export const register: Register = (on) => {
     }
     if (arg === 'refresh') await refresh($)
     return { text: formatCard(await read($, summary)) }
+  })
+
+  on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') return next(e)
+    const { Box, Button } = $.ui.resolve(e)
+    const label = buttonLabel(await read($, summary))
+    const below = await next(e)
+    return (
+      <Box flexDirection="row" gap={FOOTER_GAP}>
+        <Button key="open-compass" plain label={label} onPress={() => _togglePane($)} />
+        {below}
+      </Box>
+    )
   })
 
   // Card: a frame with the title in its top border, the pane's sections inside, two columns when wide.
