@@ -270,7 +270,7 @@ function runDemo(): Demo {
     indent(s("  expected 200, received 401", { c: C.red })),
     indent(s("Tests  1 failed | 23 passed", { c: C.red })),
   ];
-  const after = indent(button("✗ Run again"), gap, s("✓ Sent to Claude", { c: C.green }), gap, button("⧉ Copy"));
+  const after = indent(s("✗", { c: C.red }), s(" Run again"), gap, s("✓ Sent to Claude", { c: C.green }), gap, button("⧉ Copy"));
   const sent: Line[] = [
     blank,
     L(s("> ", { c: C.dim }), s("activity-pane: ", { c: C.accent }), s("I ran this command from your reply (exit 2):", { d: true })),

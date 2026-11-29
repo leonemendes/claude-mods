@@ -815,3 +815,26 @@ test('the calendar line opens a Calendar popup by day, and an event folds open t
   await pane.unmount()
   await footer.unmount()
 })
+
+test('the Run buttons are colored like the demo: blue to run, the result mark green or red, and green once sent', async ($, on) => {
+  base(on)
+  on('process.run', () => ({ value: { exitCode: 2, stdout: '', stderr: 'boom', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('prompt.submit', (_: unknown, e: { text: string }) => ({ text: e.text }))
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const msg = await $.ui.mount(shellReply('m9', 'make test'))
+  const color = async (text: RegExp | string) => {
+    const found = (await msg.find({ type: 'Text', text })) as any
+    return found?.props?.color ?? found?.color
+  }
+  expect(await color('▶ Run')).toBe('suggestion')
+  expect(await color('▶ Run → Claude')).toBe('suggestion')
+  expect(await color('⧉ Copy')).toBe('suggestion')
+
+  await msg.press({ key: (await msg.find({ type: 'Button', text: /^▶ Run$/ }))!.key! })
+  expect((await msg.find({ type: 'Button', text: /Run again/ }))?.text).toBe('✗ Run again')
+  expect(await color('✗')).toBe('error')
+  expect(await color('↑ Send to Claude')).toBe('suggestion')
+  await msg.press({ key: (await msg.find({ type: 'Button', text: /Send to Claude/ }))!.key! })
+  expect(await color('✓ Sent to Claude')).toBe('success')
+  await msg.unmount()
+})
