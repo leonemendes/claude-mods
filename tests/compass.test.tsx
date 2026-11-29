@@ -336,10 +336,10 @@ test('the footer button shows progress, toggles the pane at full size, keeps the
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   expect(buttonLabel(null)).toBe('◎ Compass ›')
   expect(writes.at(-1)?.path).toMatch(/\/cache\/session-compass-footer\/s1\.json$/)
-  expect(writes.at(-1)?.data.buttonWidth).toBe('◎ Compass ›'.length + 1)
+  expect(writes.at(-1)?.data.buttonWidth).toBe('◎ Compass ›'.length)
 
   await $.command.run({ ...COMMAND, args: 'refresh' })
-  expect(writes.at(-1)?.data.buttonWidth).toBe('◎ Compass 1/3 ›'.length + 1)
+  expect(writes.at(-1)?.data.buttonWidth).toBe('◎ Compass 1/3 ›'.length)
 
   const footer = await $.ui.mount({
     plugin: 'session-compass',

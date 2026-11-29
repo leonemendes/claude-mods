@@ -122,9 +122,9 @@ async function _forkOnce($: EngineInterface): Promise<void> {
   if (!reply.isAnswered || started !== generation) return
   const next = parseSummary(reply.text, turnNumber)
   if (next === null) return
+  await _syncFooter($, next)
   await update($, summary, () => next)
   await update($, coveredPrompts, () => seenPrompts)
-  await _syncFooter($)
 }
 
 async function _forkUntilSettled($: EngineInterface): Promise<void> {
@@ -412,10 +412,40 @@ async function _isPaneShown($: EngineInterface): Promise<boolean> {
   return (await $.ui.panes().catch(() => [])).some((one) => one.id === PANE && one.isShown)
 }
 
-async function _syncFooter($: EngineInterface): Promise<void> {
+type Slot = { top: number; col: number }
+
+async function _footerSlot($: EngineInterface): Promise<Slot | undefined> {
+  try {
+    const cache = `${await $.env.get('HOME')}/.claude/cache`
+    const sid = await $.session.id()
+    const layout = JSON.parse(await $.fs.read(`${cache}/footer-layout/${sid}.json`))
+    const row = layout.rows.find((one: { keys: string[] }) => one.keys.includes('session-compass'))
+    let col: number = row.col
+    for (const before of row.keys.slice(0, row.keys.indexOf('session-compass'))) {
+      const own = await $.fs.read(`${cache}/${before}-footer/${sid}.json`).then((text) => JSON.parse(text).buttonWidth, () => undefined)
+      col += (own ?? layout.widths[before]) + 2
+    }
+    return { top: row.top, col }
+  } catch {
+    return undefined
+  }
+}
+
+// TODO(shortcut): footer padding measured on Claude Code 2.1.322 (status text at column 2, SessionMode ends at columns - 2); re-measure if the buttons drift.
+const _slotLeft = (slot: Slot, columns: number, modes: readonly string[]): number =>
+  slot.col + 2 - (columns - 3 - modes.join(' & ').length)
+
+const ANCHOR = 'footer-anchor'
+const hasAnchor = (node: unknown): boolean =>
+  typeof node === 'object' &&
+  node !== null &&
+  ((node as { props?: { key?: unknown } }).props?.key === ANCHOR || ((node as { children?: unknown[] }).children ?? []).some(hasAnchor))
+
+
+async function _syncFooter($: EngineInterface, value?: Summary | null): Promise<void> {
   try {
     const path = `${$.plugin.root}/../../cache/session-compass-footer/${await $.session.id()}.json`
-    const buttonWidth = buttonLabel(await read($, summary)).length + FOOTER_GAP
+    const buttonWidth = buttonLabel(value === undefined ? await read($, summary) : value).length
     await $.fs.write(path, JSON.stringify({ buttonWidth, isCompact: await _isPaneShown($), at: Date.now() }))
   } catch {
     return
@@ -487,10 +517,24 @@ export const register: Register = (on) => {
     const { Box, Button } = $.ui.resolve(e)
     const label = buttonLabel(await read($, summary))
     const below = await next(e)
+    const button = <Button key="open-compass" plain label={label} onPress={() => _togglePane($)} />
+    const slot = await _footerSlot($)
+    const columns = e.viewport?.columns
+    if (slot === undefined || columns === undefined) {
+      return (
+        <Box flexDirection="row" gap={FOOTER_GAP}>
+          {button}
+          {below}
+        </Box>
+      )
+    }
     return (
-      <Box flexDirection="row" gap={FOOTER_GAP}>
-        <Button key="open-compass" plain label={label} onPress={() => _togglePane($)} />
+      <Box>
         {below}
+        {hasAnchor(below) ? [] : [<Box key={ANCHOR} width={1} height={1} />]}
+        <Box position="absolute" top={slot.top} left={_slotLeft(slot, columns, e.props.modes)} width={label.length}>
+          {button}
+        </Box>
       </Box>
     )
   })
