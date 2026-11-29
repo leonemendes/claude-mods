@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-import { readdirSync, readFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 
@@ -8,7 +8,8 @@ import { sessionCounts } from "./session-counts.ts";
 
 type Window = { used_percentage?: number; resets_at?: number };
 type CalendarPart = { text: string; url: string | null };
-type Footer = { calendar?: CalendarPart[]; buttonWidth?: number; isCompact?: boolean; at?: number };
+type Footer = { calendar?: CalendarPart[]; buttonWidth?: number; at?: number };
+type Row = { top: number; col: number; keys: string[]; text?: string };
 type Input = {
   session_id?: string;
   model?: { display_name?: string };
@@ -22,6 +23,8 @@ const DIM = "\x1b[2m";
 const RESET = "\x1b[0m";
 const SEP = `${DIM} · ${RESET}`;
 const SESSION_ICON: Record<string, string> = { running: "▶", waiting: "⏸", shell: "$" };
+const AGENT_ICON: Record<string, string> = { working: "▶", blocked: "?", done: "✓" };
+const AGENTS_FRESH_MS = 3 * 60_000;
 
 function color(pct: number): string {
   if (pct >= 80) return "\x1b[31m";
@@ -45,39 +48,50 @@ function usage(label: string, w: Window | undefined, withDay: boolean): string {
 
 const FOOTER_MAX_AGE_MS = 15 * 60_000;
 
-function readFooter(dir: string, sessionId: string | undefined): Footer {
+function readFooter(dir: string, sessionId: string | undefined, maxAgeMs = FOOTER_MAX_AGE_MS): Footer {
   if (!sessionId) return {};
   try {
     const footer: Footer = JSON.parse(readFileSync(join(homedir(), ".claude", "cache", dir, `${sessionId}.json`), "utf8"));
-    return Date.now() - (footer.at ?? 0) < FOOTER_MAX_AGE_MS ? footer : {};
+    return Date.now() - (footer.at ?? 0) < maxAgeMs ? footer : {};
   } catch {
     return {};
   }
 }
 
-function footers(sessionId: string | undefined): Footer[] {
+const input: Input = JSON.parse((await Bun.stdin.text()) || "{}");
+const footer = readFooter("activity-footer", input.session_id);
+const modelName = input.model?.display_name ?? "?";
+const effortText = input.effort?.level ?? "no effort";
+const sessions = sessionIcons();
+const model = [`\x1b[1m${modelName}\x1b[0m`, input.effort?.level ?? `${DIM}${effortText}${RESET}`, ...sessions];
+
+function ponytailLevel(): string {
   try {
-    return readdirSync(join(homedir(), ".claude", "cache"))
-      .filter(dir => dir.endsWith("-footer"))
-      .map(dir => readFooter(dir, sessionId));
+    const level = readFileSync(join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), ".ponytail-active"), "utf8").trim();
+    return ["off", "lite", "full", "ultra"].includes(level) ? level : "off";
   } catch {
-    return [];
+    return "off";
   }
 }
 
-const input: Input = JSON.parse((await Bun.stdin.text()) || "{}");
-const footer = readFooter("activity-footer", input.session_id);
-const buttons = footers(input.session_id);
-const model = [
-  `\x1b[1m${input.model?.display_name ?? "?"}\x1b[0m`,
-  input.effort?.level ?? `${DIM}no effort${RESET}`,
-  ...sessionIcons(),
-];
+function agentCounts(): Map<string, number> | null {
+  try {
+    const { at, agents } = JSON.parse(readFileSync(join(homedir(), ".claude", "cache", "agents.json"), "utf8"));
+    if (!Array.isArray(agents) || Date.now() - at > AGENTS_FRESH_MS) return null;
+    const counts = new Map<string, number>(Object.keys(AGENT_ICON).map(state => [state, 0]));
+    for (const one of agents) if (counts.has(one.state)) counts.set(one.state, counts.get(one.state)! + 1);
+    return counts;
+  } catch {
+    return null;
+  }
+}
 
 function sessionIcons(): string[] {
-  return [...sessionCounts()]
+  const agents = agentCounts();
+  const icons = agents ? AGENT_ICON : SESSION_ICON;
+  return [...(agents ?? sessionCounts())]
     .filter(([, n]) => n > 0)
-    .map(([label, n]) => `${SESSION_ICON[label] ?? label} ${n}`);
+    .map(([label, n]) => `${icons[label] ?? label} ${n}`);
 }
 
 function usageLine(): string {
@@ -135,13 +149,60 @@ function fit(line: string, max: number): string {
   return out;
 }
 
-const RIGHT_GAP = 2;
-const right = buttons.reduce((sum, one) => sum + (one.buttonWidth ?? 0), 0);
 const columns = Number(process.env.COLUMNS);
-const room = Number.isFinite(columns) && columns > 0 ? columns - 4 - right - RIGHT_GAP : Infinity;
+const room = Number.isFinite(columns) && columns > 0 ? columns - 4 : Infinity;
 
-const lines = [model.join(SEP), usageLine()];
+const SPLIT = "⧉ Split screen".length;
+const hasCompass = existsSync(join(homedir(), ".claude", "cache", "session-compass-footer"));
+const compass = hasCompass ? (readFooter("session-compass-footer", input.session_id, Infinity).buttonWidth ?? "◎ Compass ›".length) : 0;
+const files = readFooter("activity-footer", input.session_id, Infinity).buttonWidth ?? "Files ›".length;
+const ponytail = "● ".length + ponytailLevel().length;
+const BUTTONS = [...(hasCompass ? ["session-compass"] : []), "activity", "ponytail", "split-screen"];
+const BLANK = "⠀";
+
+const lines = [model.join(SEP), BLANK, usageLine()];
 if (Array.isArray(footer.calendar) && footer.calendar.length > 0) lines.push(calendarLine(footer.calendar, room));
-const shown = buttons.some(one => one.isCompact) ? lines.slice(0, 1) : lines;
+const out = room > 10 && room !== Infinity ? lines.map(line => fit(line, room)) : lines;
 
-console.log((room > 10 && room !== Infinity ? shown.map(line => fit(line, room)) : shown).join("\n"));
+// The calendar line opens the Calendar popup; with join links on it only its icon does, so the links stay clickable.
+function calendarItem(line: string): string {
+  const parts = Array.isArray(footer.calendar) ? footer.calendar : [];
+  const plain = line.replace(ESCAPES, "");
+  if (parts.length === 0 || plain === "") return "";
+  return parts.every(part => !part.url) ? plain : ([...plain][0] ?? "");
+}
+
+function clickable(line: string, top: number, parts: [string, string][]): Row[] {
+  const plain = line.replace(ESCAPES, "");
+  const rows: Row[] = [];
+  let from = 0;
+  for (const [key, text] of parts) {
+    const at = text ? plain.indexOf(text, from) : -1;
+    if (at < 0) continue;
+    rows.push({ top, col: [...plain.slice(0, at)].length, keys: [key], text });
+    from = at + text.length;
+  }
+  return rows;
+}
+
+function writeLayout(out: string[]): void {
+  if (!input.session_id) return;
+  const widths = { "session-compass": compass, activity: files, ponytail, "split-screen": SPLIT };
+  const ctx = input.context_window?.used_percentage;
+  const rows: Row[] = [
+    { top: 1, col: 0, keys: BUTTONS },
+    ...clickable(out[0] ?? "", 0, [["model", `${modelName} · ${effortText}`], ["sessions", sessions.join(" · ")]]),
+    ...clickable(out[2] ?? "", 2, [["ctx", ctx != null ? `ctx ${Math.round(ctx)}%` : ""]]),
+    ...clickable(out[3] ?? "", 3, [["calendar", calendarItem(out[3] ?? "")]]),
+  ];
+  try {
+    const dir = join(homedir(), ".claude", "cache", "footer-layout");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${input.session_id}.json`), JSON.stringify({ rows, widths, at: Date.now() }));
+  } catch {
+    return;
+  }
+}
+
+writeLayout(out);
+console.log(out.join("\n"));

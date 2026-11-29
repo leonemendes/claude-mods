@@ -1,16 +1,21 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { FileEdit, PullRequest, Run } from '../types'
+import type { FileEdit, PrStatus, PullRequest, Run } from '../types'
 
 import { refreshAgenda, tickNow } from './agenda'
 import { drawTable, hash, parseBlocks } from './blocks'
 import { buildDiff } from './diff'
 import type { Block } from './blocks'
-import { writeFooter } from './footer'
+import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
+import { replyIcon } from './icon'
+import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
+import { fetchStatus, lineCounts, statusColor } from './prs'
 
 const PANE = 'activity'
 const TITLE = 'Files'
+const PR_PANE = 'prs'
+const PR_TITLE = 'PRs'
 const KEEP = 200
 const BACK = 'back'
 const EDIT_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']
@@ -20,6 +25,68 @@ const selected = atom({ plugin: 'activity-pane', key: 'selected' } as const, nul
 const runs = atom({ plugin: 'activity-pane', key: 'runs' } as const, {})
 const prs = atom({ plugin: 'activity-pane', key: 'prs' } as const, [])
 const drawings = atom({ plugin: 'activity-pane', key: 'drawings' } as const, {})
+const prStatus = atom({ plugin: 'activity-pane', key: 'prStatus' } as const, {})
+const linkHost = atom({ plugin: 'activity-pane', key: 'linkHost' } as const, 'graphite')
+const LINK_HOST_KEY = 'linkHost'
+
+async function loadLinkHost($: EngineInterface): Promise<void> {
+  const saved = await $.store.get(LINK_HOST_KEY).catch(() => null)
+  if (saved === 'github' || saved === 'graphite') await update($, linkHost, () => saved)
+}
+
+async function setLinkHost($: EngineInterface, host: 'graphite' | 'github'): Promise<void> {
+  await update($, linkHost, () => host)
+  await $.store.set(LINK_HOST_KEY, host).catch(() => undefined)
+}
+
+const STATUS_REFRESH_MS = 2 * 60_000
+let isRefreshing = false
+
+async function refreshStatus($: EngineInterface): Promise<void> {
+  if (isRefreshing) {
+    return
+  }
+  isRefreshing = true
+  try {
+    for (const pr of await read($, prs)) {
+      const status = await fetchStatus($, pr)
+      if (status) {
+        await update($, prStatus, all => ({ ...all, [prKey(pr)]: status }))
+      }
+    }
+  } finally {
+    isRefreshing = false
+  }
+}
+
+type Part = { text: string; color: string }
+
+function statusParts(status: PrStatus): Part[] {
+  const parts: Part[] = [
+    { text: `+${status.additions}`, color: 'success' },
+    { text: `-${status.deletions}`, color: 'error' },
+  ]
+  if (status.failed > 0) {
+    parts.push({ text: `✗ ${status.failed}/${status.total}`, color: 'error' })
+  } else if (status.total > 0) {
+    parts.push(status.passed === status.total ? { text: '✔', color: 'success' } : { text: `${status.passed}/${status.total}`, color: 'warning' })
+  }
+  if (status.state === 'MERGED') {
+    parts.push({ text: 'merged', color: 'merged' })
+  } else if (status.state === 'CLOSED') {
+    parts.push({ text: 'closed', color: 'subtle' })
+  } else if (status.isDraft) {
+    parts.push({ text: 'draft', color: 'subtle' })
+  } else if (status.review === 'APPROVED') {
+    parts.push({ text: 'approved', color: 'success' })
+  } else if (status.review === 'CHANGES_REQUESTED') {
+    parts.push({ text: 'changes requested', color: 'error' })
+  } else if (status.review === 'REVIEW_REQUIRED') {
+    parts.push({ text: 'needs review', color: 'subtle' })
+  }
+
+  return parts
+}
 
 const PR_LINK = /(?:github\.com\/([\w.-]+)\/([\w.-]+)\/pull|app\.graphite\.(?:com|dev)\/github\/pr\/([\w.-]+)\/([\w.-]+))\/(\d+)/g
 
@@ -66,6 +133,14 @@ function prKey(pr: PullRequest): string {
 
 function graphiteUrl(pr: PullRequest): string {
   return `https://app.graphite.com/github/pr/${pr.owner}/${pr.repo}/${pr.number}`
+}
+
+function githubUrl(pr: PullRequest): string {
+  return `https://github.com/${pr.owner}/${pr.repo}/pull/${pr.number}`
+}
+
+export function prLink(pr: PullRequest, host: 'graphite' | 'github'): string {
+  return host === 'github' ? githubUrl(pr) : graphiteUrl(pr)
 }
 
 const RUN_TIMEOUT_MS = 120_000
@@ -142,29 +217,44 @@ const TICK_MS = 60_000
 const LARGEST = { rows: 1000, columns: 1000 }
 const SHORTCUT_HINT = /^\([^)]*\)\s*(·\s*)?/
 
-async function filesLabel($: EngineInterface): Promise<string> {
+const FOOTER_GAP = 2
+
+async function footerLabels($: EngineInterface): Promise<{ files: string; pulls: string }> {
   const files = new Set((await read($, edits)).map(one => one.path)).size
   const pulls = (await read($, prs)).length
-  const counts = [files > 0 ? `Files ${files}` : 'Files', ...(pulls > 0 ? [`PRs ${pulls}`] : [])]
 
-  return `${counts.join(' · ')} ›`
+  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›' }
 }
 
-async function isPaneShown($: EngineInterface): Promise<boolean> {
-  return (await $.ui.panes().catch(() => [])).some(one => one.id === PANE && one.isShown)
+const footerWidth = (labels: { files: string; pulls: string }) => labels.files.length + FOOTER_GAP + labels.pulls.length
+
+async function isPaneShown($: EngineInterface, id: string = PANE): Promise<boolean> {
+  return (await $.ui.panes().catch(() => [])).some(one => one.id === id && one.isShown)
 }
 
 async function syncFooter($: EngineInterface): Promise<void> {
-  await writeFooter($, (await filesLabel($)).length, await isPaneShown($))
+  await writeFooter($, footerWidth(await footerLabels($)))
 }
 
-async function togglePane($: EngineInterface): Promise<void> {
-  if (await isPaneShown($)) {
-    await $.ui.close({ id: PANE })
+async function togglePane($: EngineInterface, id: string = PANE): Promise<void> {
+  if (await isPaneShown($, id)) {
+    await $.ui.close({ id })
   } else {
-    await $.ui.open({ id: PANE, title: TITLE, focus: true, ...LARGEST })
+    await closeOthers($, id)
+    await $.ui.open({ id, title: id === PR_PANE ? PR_TITLE : TITLE, focus: true, ...LARGEST })
+    if (id === PR_PANE) {
+      void refreshStatus($)
+    }
   }
   await syncFooter($)
+}
+
+async function openUrl($: EngineInterface, url: string): Promise<void> {
+  try {
+    await $.process.run(['open', url], { timeoutMs: 10_000 })
+  } catch {
+    $.ui.toast('Could not open the link')
+  }
 }
 
 async function openFile($: EngineInterface, path: string): Promise<void> {
@@ -193,8 +283,21 @@ function diffSource(edit: FileEdit): string {
   return [`@@ -1,${removed} +1,${legacy.length - removed} @@`, ...legacy.map(line => `${line.kind}${line.text}`)].join('\n')
 }
 
-function shortPath(path: string, cwd: string): string {
-  return path.startsWith(cwd + '/') ? path.slice(cwd.length + 1) : path
+function shortPath(path: string, cwd: string, home = ''): string {
+  if (path.startsWith(cwd + '/')) return path.slice(cwd.length + 1)
+  return home && path.startsWith(home + '/') ? `~${path.slice(home.length)}` : path
+}
+
+function fitPath(path: string, width: number): string {
+  if (path.length <= width) return path
+  const folders = path.split('/')
+  const name = folders.pop()!
+  let tail = name
+  while (folders.length > 0 && folders.at(-1)!.length + tail.length + 3 <= width) {
+    tail = `${folders.pop()}/${tail}`
+  }
+
+  return tail.length + 2 <= width ? `…/${tail}` : clip(name, width)
 }
 
 export const register: Register = on => {
@@ -203,20 +306,36 @@ export const register: Register = on => {
     void refreshAgenda($, () => syncFooter($))
     $.clock.every(AGENDA_REFRESH_MS, () => refreshAgenda($, () => syncFooter($)))
     $.clock.every(TICK_MS, () => tickNow($).then(() => syncFooter($)))
+    $.clock.every(STATUS_REFRESH_MS, async () => {
+      if (await isPaneShown($, PR_PANE)) {
+        await refreshStatus($)
+      }
+    })
+    await startSessions($)
+    void loadLinkHost($)
 
     return next(e)
   })
 
   on('command.run', { command: 'activity' }, async $ => {
+    await closeOthers($, PANE)
     await $.ui.open({ id: PANE, title: TITLE, ...LARGEST })
     await syncFooter($)
 
     return { text: 'Files pane opened.' }
   })
 
+  on('ui.open', async ($, e, next) => {
+    const opened = await next(e)
+    await yieldToOtherPane($, e.id)
+
+    return opened
+  }).catch(($, e, next) => next(e))
+
   on('ui.close', async ($, e, next) => {
     const closed = await next(e)
-    if (e.id === PANE) {
+    await popupClosed($, e.id)
+    if (e.id === PANE || e.id === PR_PANE) {
       await syncFooter($)
     }
 
@@ -226,7 +345,11 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     if (e.tool === 'Bash' && ran.deny === undefined) {
-      await notePrs($, createdPrText(e.command, ran.text ?? ''))
+      const created = createdPrText(e.command, ran.text ?? '')
+      await notePrs($, created)
+      if (findPrs(created).length > 0) {
+        void refreshStatus($)
+      }
       await syncFooter($)
     }
     const input = e as unknown as Record<string, unknown>
@@ -245,7 +368,8 @@ export const register: Register = on => {
       return next(e)
     }
     const blocks = parseBlocks(e.props.text)
-    if (blocks.every(block => block.kind === 'markdown')) {
+    const isPlain = blocks.every(block => block.kind === 'markdown')
+    if (isPlain && !e.props.isFirstOfReply) {
       return next(e)
     }
     const { Box, Button, Markdown, Text } = $.ui.resolve(e)
@@ -255,8 +379,8 @@ export const register: Register = on => {
 
     const copyButtons = (i: number, drawn: string | null, source: string, what: string) => (
       <Box flexDirection="row" gap={2}>
-        {drawn !== null && <Button key={`copy:${i}`} plain label="⧉ Copy" onPress={() => copy($, drawn, e.surface)} />}
-        <Button key={`copy-src:${i}`} plain label={`⧉ Copy ${what}`} onPress={() => copy($, source, e.surface)} />
+        {drawn !== null && <Button key={`copy:${i}`} plain hover={hover(`${e.requestId}:copy:${i}`, 'claude')} label="⧉ Copy" onPress={() => copy($, drawn, e.surface)} />}
+        <Button key={`copy-src:${i}`} plain hover={hover(`${e.requestId}:copy-src:${i}`, 'claude')} label={`⧉ Copy ${what}`} onPress={() => copy($, source, e.surface)} />
       </Box>
     )
 
@@ -278,7 +402,7 @@ export const register: Register = on => {
               {run && run.status !== 'running' && (
                 <Button key={`send:${i}`} plain label={run.sent ? '✓ Sent to Claude' : '↑ Send to Claude'} onPress={() => sendRun($, id, block.command)} />
               )}
-              <Button key={`copy-src:${i}`} plain label="⧉ Copy" onPress={() => copy($, block.command, e.surface)} />
+              <Button key={`copy-src:${i}`} plain hover={hover(`${e.requestId}:copy-src:${i}`, 'claude')} label="⧉ Copy" onPress={() => copy($, block.command, e.surface)} />
             </Box>
             {run &&
               (run.output || 'running…')
@@ -327,7 +451,24 @@ export const register: Register = on => {
       )
     }
 
-    return <Box flexDirection="column">{blocks.map(draw)}</Box>
+    const body = isPlain ? <Markdown text={e.props.text} /> : <Box flexDirection="column">{blocks.map(draw)}</Box>
+    if (!e.props.isFirstOfReply) {
+      return body
+    }
+    const icon = replyIcon(e.props.text)
+
+    return (
+      <Box flexDirection="row">
+        <Box width={2} flexShrink={0}>
+          <Text color={icon.color} dimColor={icon.isDim}>
+            {icon.glyph}
+          </Text>
+        </Box>
+        <Box flexDirection="column" flexGrow={1}>
+          {body}
+        </Box>
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
@@ -335,13 +476,33 @@ export const register: Register = on => {
       return next(e)
     }
     const { Box, Button } = $.ui.resolve(e)
-    const label = await filesLabel($)
-    const below = await next(e)
+    const labels = await footerLabels($)
+    const below = await withRowButtons($, e, await next(e))
+    const button = (
+      <Box flexDirection="row" gap={FOOTER_GAP}>
+        <Button key="open-files" plain hover={hover('open-files')} label={labels.files} onPress={() => togglePane($)} />
+        <Button key="open-prs" plain hover={hover('open-prs')} label={labels.pulls} onPress={() => togglePane($, PR_PANE)} />
+      </Box>
+    )
+    const label = { length: footerWidth(labels) }
+    const slot = await footerSlot($, 'activity')
+    const columns = e.viewport?.columns
 
+    if (slot === undefined || columns === undefined) {
+      return (
+        <Box flexDirection="row" gap={1}>
+          {below}
+          {button}
+        </Box>
+      )
+    }
     return (
-      <Box flexDirection="row" gap={1}>
+      <Box>
         {below}
-        <Button key="open-files" plain label={label} onPress={() => togglePane($)} />
+        {hasAnchor(below) ? [] : [<Box key={ANCHOR} width={1} height={1} />]}
+        <Box position="absolute" top={slot.top} left={slotLeft(slot, columns, e.props.modes)} width={label.length}>
+          {button}
+        </Box>
       </Box>
     )
   })
@@ -352,13 +513,13 @@ export const register: Register = on => {
     return e.surface === 'terminal' && hint !== '' ? next({ ...e, props: { ...e.props, hint } }) : next(e)
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Code, Text, Button, Link } = $.ui.resolve(e)
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => titled($.ui.resolve(e), TITLE, e.props.bodyColumns, await (async () => {
+    const { Box, Code, Text, Button } = $.ui.resolve(e)
     const list = await read($, edits)
-    const pulls = await read($, prs)
     const path = await read($, selected)
     const cwd = await $.session.cwd()
-    const width = Math.max(20, (e.props?.bodyColumns ?? e.viewport?.columns ?? 60) - 4)
+    const home = (await $.env.get('HOME').catch(() => undefined)) ?? ''
+    const width = Math.max(20, e.props?.bodyColumns ?? (e.viewport?.columns ?? 64) - 4)
     const rows = Math.max(6, (e.viewport?.rows ?? 24) - 4)
 
     const forFile = path === null ? [] : list.filter(one => one.path === path)
@@ -367,7 +528,7 @@ export const register: Register = on => {
         <Box flexDirection="column">
           <Button key={BACK} plain hotkey="b" label="‹ Back" onPress={() => closeFile($, path)} />
           <Box marginY={1}>
-            <Text bold>{clip(shortPath(path, cwd), width)}</Text>
+            <Text bold>{fitPath(shortPath(path, cwd, home), width)}</Text>
           </Box>
           {forFile.map((one, i) => (
             <Box flexDirection="column" marginBottom={1}>
@@ -379,38 +540,91 @@ export const register: Register = on => {
       )
     }
 
-    if (list.length === 0 && pulls.length === 0) {
+    if (list.length === 0) {
       return <Text dimColor>No files changed yet.</Text>
     }
 
     const files = [...new Set(list.map(one => one.path).reverse())]
-    const fileRows = Math.max(1, rows - 1 - (pulls.length > 0 ? pulls.length + 3 : 0))
+    const fileRows = Math.max(1, rows - 1)
+    const fileCounts = files.slice(0, fileRows).map(file => {
+      const counts = list
+        .filter(one => one.path === file)
+        .map(one => lineCounts(diffSource(one)))
+        .reduce((sum, one) => ({ added: sum.added + one.added, removed: sum.removed + one.removed }), { added: 0, removed: 0 })
+
+      return { file, added: `+${counts.added}`, removed: `-${counts.removed}` }
+    })
+    const addedWidth = Math.max(0, ...fileCounts.map(one => one.added.length))
+    const removedWidth = Math.max(0, ...fileCounts.map(one => one.removed.length))
+    const pathRoom = Math.max(8, width - addedWidth - removedWidth - 5)
 
     return (
       <Box flexDirection="column">
-        {pulls.length > 0 && (
-          <Box flexDirection="column" marginBottom={1}>
-            <Text bold>Pull requests</Text>
-            {pulls.map(pr => (
-              <Link href={graphiteUrl(pr)} label={clip(`${pr.owner}/${pr.repo}#${pr.number}`, width)} />
-            ))}
-          </Box>
-        )}
-        {pulls.length > 0 && <Text bold>Files</Text>}
-        {list.length === 0 && <Text dimColor>No files changed yet.</Text>}
-        {files.slice(0, fileRows).map(file => {
-          const count = list.filter(one => one.path === file).length
+        {fileCounts.map(({ file, added, removed }) => (
+          <Button key={`file:${file}`} plain hover={hover(`file:${file}`)} onPress={() => openFile($, file)}>
+            {fitPath(shortPath(file, cwd, home), pathRoom).padEnd(pathRoom)}{'  '}
+            <Text color="success">{added.padStart(addedWidth)}</Text> <Text color="error">{removed.padEnd(removedWidth)}</Text> ›
+          </Button>
+        ))}
+      </Box>
+    )
+  })()))
+
+  on('ui.render', { component: 'Pane', requestId: PR_PANE }, async ($, e) => titled($.ui.resolve(e), PR_TITLE, e.props.bodyColumns, await (async () => {
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const pulls = await read($, prs)
+    const statuses = await read($, prStatus)
+    const host = await read($, linkHost)
+    const isMultiRepo = new Set(pulls.map(prKey).map(key => key.split('#')[0])).size > 1
+    const width = Math.max(20, e.props?.bodyColumns ?? (e.viewport?.columns ?? 64) - 4)
+
+    if (pulls.length === 0) {
+      return <Text dimColor>No PRs in this session yet.</Text>
+    }
+
+    return (
+      <Box flexDirection="column">
+        <Box flexDirection="row" gap={2}>
+          <Text dimColor>links</Text>
+          {(['graphite', 'github'] as const).map(one => (
+            <Button key={`host:${one}`} plain hover={hover(`host:${one}`)} onPress={() => setLinkHost($, one)}>
+              {one === host ? <Text bold color="claude">{`[${one}]`}</Text> : one}
+            </Button>
+          ))}
+          <Box flexGrow={1} />
+          <Button key="pr-copy-all" plain hover={hover('pr-copy-all', 'claude')} label={pulls.length === 1 ? '⧉ Copy link' : '⧉ Copy all'} onPress={() => copy($, pulls.map(pr => prLink(pr, host)).join('\n'), e.surface)} />
+        </Box>
+        {pulls.map(pr => {
+          const status = statuses[prKey(pr)]
+          const scope = `pr:${prKey(pr)}`
+          const copyOne = <Button key={`copy:${prKey(pr)}`} plain hover={hover(`copy:${prKey(pr)}`, 'claude')} label="⧉" onPress={() => copy($, prLink(pr, host), e.surface)} />
+          if (!status) {
+            return (
+              <Box flexDirection="row" gap={1}>
+                <Button key={scope} plain hover={hover(scope)} label={clip(`${pr.owner}/${pr.repo}#${pr.number}`, width - 3)} onPress={() => openUrl($, graphiteUrl(pr))} />
+                <Box flexGrow={1} />
+                {copyOne}
+              </Box>
+            )
+          }
+          const parts = statusParts(status)
+          const room = width - parts.reduce((sum, part) => sum + part.text.length + 1, 0) - 3
+          const name = `${isMultiRepo ? pr.repo : ''}#${pr.number} ${status.title}`
 
           return (
-            <Button
-              key={`file:${file}`}
-              plain
-              label={clip(`${shortPath(file, cwd)}  ${count === 1 ? '1 change' : `${count} changes`}`, width - 2) + ' ›'}
-              onPress={() => openFile($, file)}
-            />
+            <Box flexDirection="row" gap={1}>
+              <Button key={scope} plain hover={hover(scope, statusColor(status))} label={clip(name, Math.max(8, room))} onPress={() => openUrl($, graphiteUrl(pr))} />
+              {parts.map(part => (
+                <Text color={part.color}>{part.text}</Text>
+              ))}
+              <Box flexGrow={1} />
+              {copyOne}
+            </Box>
           )
         })}
       </Box>
     )
-  })
+  })()))
+
+  sessions(on)
 }
