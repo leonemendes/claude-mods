@@ -503,6 +503,16 @@ async function _togglePane($: EngineInterface): Promise<void> {
 }
 
 export const register: Register = (on) => {
+  // Another mod opened a pane: close ours, so its pane takes our place instead of a tab.
+  on('ui.open', async ($, e, next) => {
+    const opened = await next(e)
+    if (e.id !== PANE && (await $.ui.panes().catch(() => [])).some((one) => one.id === PANE)) {
+      await $.ui.close({ id: PANE })
+      await _syncFooter($)
+    }
+    return opened
+  }).catch(($, e, next) => next(e))
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'compass',
