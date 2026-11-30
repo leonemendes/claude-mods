@@ -4,6 +4,12 @@ All notable changes to Session Compass are listed here. The format follows [Keep
 
 Versions 0.1.0 and earlier are [Tony Wu's original](https://github.com/tonywu71/session-compass). This copy in claude-mods adds the changes from 0.2.0 on.
 
+## [0.3.0] - 2026-11-30
+
+### Removed
+
+- The band above the prompt. The footer button and the pane show the same step, progress and questions, and a collapsed band left a "plugin panel hidden" line above the prompt.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

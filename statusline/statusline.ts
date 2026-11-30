@@ -150,12 +150,13 @@ function fit(line: string, max: number): string {
 }
 
 const columns = Number(process.env.COLUMNS);
-const room = Number.isFinite(columns) && columns > 0 ? columns - 4 : Infinity;
+const RIGHT_RESERVE = 3;
+const room = Number.isFinite(columns) && columns > 0 ? columns - 4 - RIGHT_RESERVE : Infinity;
 
 const SPLIT = "⧉ Split screen".length;
 const hasCompass = existsSync(join(homedir(), ".claude", "cache", "session-compass-footer"));
 const compass = hasCompass ? (readFooter("session-compass-footer", input.session_id, Infinity).buttonWidth ?? "◎ Compass ›".length) : 0;
-const files = readFooter("activity-footer", input.session_id, Infinity).buttonWidth ?? "Files ›".length;
+const files = readFooter("activity-footer", input.session_id, Infinity).buttonWidth ?? "Files ›  PRs ›".length;
 const ponytail = "● ".length + ponytailLevel().length;
 const BUTTONS = [...(hasCompass ? ["session-compass"] : []), "activity", "ponytail", "split-screen"];
 const BLANK = "⠀";

@@ -23,6 +23,8 @@ test('the first block of a reply draws its icon before the text', async ($, on) 
   const first = await $.ui.mount({ plugin: 'activity-pane', component: 'AssistantMessage', requestId: 'r1', surface: 'terminal', props: { text: 'All set.\n\nresult: done', isFirstOfReply: true } } as never)
   const texts = (await first.findAll({ type: 'Text' })).map((one: any) => [one.text, one.props?.color ?? one.color])
   expect(texts[0]).toEqual(['✓', 'success'])
+  const row = (await first.find({ type: 'Box' })) as any
+  expect(row?.props?.marginTop ?? row?.marginTop).toBe(1)
   expect(((await first.find({ type: 'Markdown' })) as any)?.props?.text ?? ((await first.find({ type: 'Markdown' })) as any)?.text).toBe('All set.\n\nresult: done')
   await first.unmount()
 })

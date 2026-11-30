@@ -34,20 +34,6 @@ const PANE = {
   },
 } as const
 
-const BAND = {
-  plugin: 'session-compass',
-  component: 'AbovePrompt',
-  props: {
-    hasSurvey: false,
-    isCollapsed: false,
-    isWorking: false,
-    maxRows: 6,
-    bodyColumns: 80,
-    scroll: { offset: 0, bodyRows: 6 },
-    view: {},
-  },
-} as const
-
 // Lets voided work (a refresh started by turn.complete) run before the test reads its result.
 async function settle(isDone: () => boolean): Promise<void> {
   for (let i = 0; i < 1000 && !isDone(); i++) await Promise.resolve()
@@ -104,7 +90,7 @@ test('formatCard picks Next after the first todo when no step is doing, and skip
   expect(formatCard(noSteps)).not.toContain('all steps done')
 })
 
-test('/compass refresh forks once, then card, band and pane show the summary', async ($, on) => {
+test('/compass refresh forks once, then card and pane show the summary', async ($, on) => {
   let forks = 0
   on('command.register', () => ({ value: { command: 'compass' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -119,13 +105,6 @@ test('/compass refresh forks once, then card, band and pane show the summary', a
   expect(card.text).toContain('Objective  Move SFT dataloading from JSONL to Lance')
   expect(card.text).toContain('Progress   ●○○ 1/3 · Swap reader')
 
-  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  const bandText = (await band.find({ type: 'Text', text: /Swap reader/ }))?.text ?? ''
-  expect(bandText.indexOf('Swap reader')).toBeLessThan(bandText.indexOf('Lance migration'))
-  expect(bandText).toContain('1/3')
-  expect((await band.find({ type: 'Text', text: /waiting/ }))?.text).toBe('  ? 1 waiting')
-  expect(await band.find({ type: 'Text', text: /next/ })).toBe(undefined)
-  await band.unmount()
 
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await pane.find({ type: 'Text', text: /Keep JSONL/ }))?.text).toContain('Keep JSONL fallback?')
@@ -226,9 +205,9 @@ test('a met objective shows "New request" from a new turn until an answered turn
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.command.run({ ...COMMAND, args: 'refresh' })
   const bandText = async () => {
-    const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-    const text = (await band.find({ type: 'Text', text: /Objective met|New request/ }))?.text ?? ''
-    await band.unmount()
+    const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const text = (await pane.find({ type: 'Text', text: /Objective met|New request/ }))?.text ?? ''
+    await pane.unmount()
     return text
   }
   const paneHas = async (pattern: RegExp) => {
