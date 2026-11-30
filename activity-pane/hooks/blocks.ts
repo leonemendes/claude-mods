@@ -3,11 +3,13 @@ export type Block =
   | { kind: 'shell'; text: string; command: string }
   | { kind: 'mermaid'; source: string }
   | { kind: 'table'; source: string; rows: string[][] }
+  | { kind: 'quote'; source: string; text: string }
 
 const FENCE = /```([\w-]*)[^\n]*\n([\s\S]*?)```/g
 const SHELL_LANGS = new Set(['bash', 'sh', 'zsh', 'shell'])
 const TABLE_ROW = /^\s*\|.*\|\s*$/
 const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/
+const QUOTE = /^\s*>/
 
 export function parseBlocks(text: string): Block[] {
   const blocks: Block[] = []
@@ -56,6 +58,16 @@ function pushProse(blocks: Block[], text: string): void {
       prose = []
       const table = lines.slice(i, end)
       blocks.push({ kind: 'table', source: table.join('\n'), rows: [table[0]!, ...table.slice(2)].map(cells) })
+      i = end - 1
+    } else if (QUOTE.test(lines[i]!)) {
+      let end = i
+      while (end < lines.length && QUOTE.test(lines[end]!)) {
+        end++
+      }
+      pushMarkdown(blocks, prose.join('\n') + '\n')
+      prose = []
+      const quote = lines.slice(i, end)
+      blocks.push({ kind: 'quote', source: quote.join('\n'), text: quote.map(line => line.replace(/^\s*> ?/, '')).join('\n').trim() })
       i = end - 1
     } else {
       prose.push(lines[i]!)

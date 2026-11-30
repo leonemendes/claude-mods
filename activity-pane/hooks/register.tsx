@@ -451,6 +451,17 @@ export const register: Register = on => {
         )
       }
 
+      if (block.kind === 'quote') {
+        return (
+          <Box flexDirection="column" marginBottom={1}>
+            <Markdown text={block.source} />
+            <Button key={`copy-quote:${i}`} plain hover={hover(`${e.requestId}:copy-quote:${i}`, 'claude')} onPress={() => copy($, block.text, e.surface)}>
+              <Text color="suggestion">⧉ Copy</Text>
+            </Button>
+          </Box>
+        )
+      }
+
       if (block.kind === 'table') {
         const table = drawTable(block.rows, width)
 
