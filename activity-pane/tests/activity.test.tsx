@@ -187,6 +187,8 @@ test('only PRs created in the session are listed, a press opens its Graphite pag
   expect((await ui.find({ type: 'Text', text: '[github]' }))?.text).toBe('[github]')
   await ui.press({ key: 'copy:acme/app#43' })
   expect(copied.at(-1)).toBe('https://github.com/acme/app/pull/43')
+  await ui.press({ key: 'pr:acme/app#43' })
+  expect(argvs.at(-1)).toEqual(['open', 'https://github.com/acme/app/pull/43'])
   await ui.unmount()
 
 })

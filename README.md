@@ -19,7 +19,7 @@ Mods for Claude Code in the terminal.
 
 ### activity-pane: Files and PRs
 
-`Files 3 ›` opens the files changed in the session, with added and removed lines in one column at the right; a long path keeps its file name and drops leading folders as `…/`. A file opens its diff. `PRs 1 ›` opens the PRs of the session with their lines, checks (`✔`, `7/9` running, `✗` failing) and review, colored by status; a PR opens on Graphite. `⧉` copies its link, `⧉ Copy all` every link, one per line; the `links` switch picks Graphite or GitHub links and is kept for the next sessions.
+`Files 3 ›` opens the files changed in the session, with added and removed lines in one column at the right; a long path keeps its file name and drops leading folders as `…/`. A file opens its diff. `PRs 1 ›` opens the PRs of the session with their lines, checks (`✔`, `7/9` running, `✗` failing) and review, colored by status. A PR opens its page and `⧉` copies its link, `⧉ Copy all` every link, one per line; the `links` switch picks Graphite or GitHub for both and is kept for the next sessions.
 
 ![activity-pane: the Files button opens the changed files with line counts, then a diff, then the PRs pane with checks and review](demos/activity-pane-files.svg)
 

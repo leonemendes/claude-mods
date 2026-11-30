@@ -619,7 +619,7 @@ export const register: Register = on => {
           if (!status) {
             return (
               <Box flexDirection="row" gap={1}>
-                <Button key={scope} plain hover={hover(scope)} label={clip(`${pr.owner}/${pr.repo}#${pr.number}`, width - 3)} onPress={() => openUrl($, graphiteUrl(pr))} />
+                <Button key={scope} plain hover={hover(scope)} label={clip(`${pr.owner}/${pr.repo}#${pr.number}`, width - 3)} onPress={() => openUrl($, prLink(pr, host))} />
                 <Box flexGrow={1} />
                 {copyOne}
               </Box>
@@ -631,7 +631,7 @@ export const register: Register = on => {
 
           return (
             <Box flexDirection="row" gap={1}>
-              <Button key={scope} plain hover={hover(scope, statusColor(status))} label={clip(name, Math.max(8, room))} onPress={() => openUrl($, graphiteUrl(pr))} />
+              <Button key={scope} plain hover={hover(scope, statusColor(status))} label={clip(name, Math.max(8, room))} onPress={() => openUrl($, prLink(pr, host))} />
               {parts.map(part => (
                 <Text color={part.color}>{part.text}</Text>
               ))}
