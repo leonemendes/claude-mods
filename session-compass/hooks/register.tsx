@@ -8,7 +8,6 @@ const STATUSES: readonly StepStatus[] = ['done', 'doing', 'todo']
 const ACCENT = 'suggestion'
 const DONE = 'success'
 const ASK = 'warning'
-const WORKING = 'claude'
 const NEXT = 'merged'
 const PANE_BAR_CELLS = 28
 const CARD_BAR_CELLS = 16
@@ -645,68 +644,6 @@ export const register: Register = (on) => {
             )}
           </Text>
         </Box>
-      </Box>
-    )
-  })
-
-  // Band: one row led by the current step; the title is cut first, and the question count stays quiet.
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const value = await read($, summary)
-    if (e.props.hasSurvey || value === null) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
-    const current = _current(value.steps)
-    const done = _doneCount(value.steps)
-    const questionCount = value.questions.length
-    const glyph = e.props.isWorking ? (
-      <Text color={WORKING}>✻</Text>
-    ) : (
-      <Text color={ACCENT} bold>
-        ◎
-      </Text>
-    )
-    const isMet = _isComplete(value.steps)
-    const isAwaiting = await _isAwaiting($, value.steps)
-    return (
-      <Box justifyContent="space-between">
-        <Box flexShrink={1}>
-          <Text wrap="truncate-end">
-            {isMet && !isAwaiting && (
-              <Text color={DONE} bold>
-                ✓ Objective met
-              </Text>
-            )}
-            {isAwaiting && (
-              <Text>
-                {glyph} <Text bold>New request</Text>
-                <Text dimColor>{'  ·  '}updates when a turn answers</Text>
-              </Text>
-            )}
-            {!isMet && current !== '' && (
-              <Text>
-                {glyph} <Text bold>{current}</Text>
-                <Text dimColor>{'  ·  '}</Text>
-                <Text color={ACCENT}>
-                  {done}/{value.steps.length}
-                </Text>
-              </Text>
-            )}
-            <Text dimColor>
-              {'  '}
-              {value.title}
-            </Text>
-          </Text>
-        </Box>
-        {questionCount > 0 && (
-          <Box flexShrink={0}>
-            <Text>
-              {'  '}
-              <Text color={ASK} bold>
-                ?
-              </Text>
-              <Text dimColor> {questionCount} waiting</Text>
-            </Text>
-          </Box>
-        )}
       </Box>
     )
   })

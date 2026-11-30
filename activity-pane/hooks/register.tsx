@@ -304,6 +304,7 @@ function fitPath(path: string, width: number): string {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'activity', description: 'Open the Files pane: files Claude changed, click one for its diff' })
+    void syncFooter($)
     void refreshAgenda($, () => syncFooter($))
     $.clock.every(AGENDA_REFRESH_MS, () => refreshAgenda($, () => syncFooter($)))
     $.clock.every(TICK_MS, () => tickNow($).then(() => syncFooter($)))
@@ -475,7 +476,7 @@ export const register: Register = on => {
     const icon = replyIcon(e.props.text)
 
     return (
-      <Box flexDirection="row">
+      <Box flexDirection="row" marginTop={1}>
         <Box width={2} flexShrink={0}>
           <Text color={icon.color} dimColor={icon.isDim}>
             {icon.glyph}
