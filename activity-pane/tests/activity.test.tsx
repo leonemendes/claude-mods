@@ -882,3 +882,16 @@ test('a PR created by a script the command runs is listed, and a script that onl
   expect(rows.some(text => text.includes('#5'))).toBe(false)
   await ui.unmount()
 })
+
+test('a drafted message in a quote gets a copy button that copies it without the quote marks', async ($, on) => {
+  base(on)
+  const copied: string[] = []
+  on('ui.copy', (_: unknown, e: any) => (copied.push(e.text), { value: { isCopied: true } }))
+  on('ui.toast', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const msg = await $.ui.mount(MESSAGE('Draft DM to Max (I did not send it):\n\n> Hello Max, the plan is ready.\n> Ça te va ?\n\nTell me if you want changes.'))
+  const button = (await msg.find({ type: 'Button', text: '⧉ Copy' }))!
+  await msg.press({ key: button.key! })
+  expect(copied).toEqual(['Hello Max, the plan is ready.\nÇa te va ?'])
+  await msg.unmount()
+})
