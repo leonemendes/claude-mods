@@ -860,3 +860,25 @@ test('each session shows when it was last active and when it was opened, under a
   expect(texts.filter(text => /^ *\d+d $/.test(text)).length).toBeGreaterThan(0)
   await ui.unmount()
 })
+
+test('a PR created by a script the command runs is listed, and a script that only views a PR adds nothing', async ($, on) => {
+  base(on)
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('env.get', (_: unknown, e: any) => ({ value: e.name === 'CLAUDE_JOB_DIR' ? '/job' : undefined }))
+  on('fs.read', (_: unknown, e: any) => ({
+    value: e.path === '/job/tmp/pr.sh' ? 'gh pr create --draft --title x' : e.path === '/job/tmp/view.sh' ? 'gh pr view 5 --json url' : '',
+  }))
+  const outputs: Record<string, string> = {
+    'bash "$CLAUDE_JOB_DIR/tmp/pr.sh" /repo': 'https://github.com/acme/app/pull/77\n',
+    'bash "$CLAUDE_JOB_DIR/tmp/view.sh"': 'https://github.com/acme/app/pull/5\n',
+  }
+  on('tool.call', (_: unknown, e: any) => ({ result: {}, text: outputs[e.command] ?? '' }))
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  for (const command of Object.keys(outputs)) await $.tool.call({ tool: 'Bash', command })
+
+  const ui = await $.ui.mount(PR_PANE)
+  const rows = (await ui.findAll({ type: 'Button' })).map((one: any) => one.text as string)
+  expect(rows).toContain('acme/app#77')
+  expect(rows.some(text => text.includes('#5'))).toBe(false)
+  await ui.unmount()
+})
