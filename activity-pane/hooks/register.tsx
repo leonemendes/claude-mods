@@ -116,6 +116,22 @@ async function notePrs($: EngineInterface, text: string): Promise<void> {
 const GH_PR_CREATE = /\bgh\s+pr\s+create\b/
 const GT = /(^|[\s;&|(])gt\s/
 
+const SCRIPT_RUN = /(?:^|[\s;&|(])(?:bash|sh|zsh)\s+["']?([^\s"';&|]+\.sh)/g
+
+async function scriptText($: EngineInterface, command: string): Promise<string> {
+  const texts: string[] = []
+  for (const match of command.matchAll(SCRIPT_RUN)) {
+    const vars: Record<string, string> = {
+      HOME: (await $.env.get('HOME').catch(() => undefined)) ?? '',
+      CLAUDE_JOB_DIR: (await $.env.get('CLAUDE_JOB_DIR').catch(() => undefined)) ?? '',
+      TMPDIR: (await $.env.get('TMPDIR').catch(() => undefined)) ?? '',
+    }
+    const path = match[1]!.replace(/\$\{?([A-Z_][A-Z0-9_]*)\}?/g, (_, name: string) => vars[name] ?? '')
+    texts.push(await $.fs.read(path).catch(() => ''))
+  }
+  return texts.join('\n')
+}
+
 function createdPrText(command: string, output: string): string {
   if (GH_PR_CREATE.test(command)) {
     return output
@@ -347,7 +363,7 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     if (e.tool === 'Bash' && ran.deny === undefined) {
-      const created = createdPrText(e.command, ran.text ?? '')
+      const created = createdPrText(`${e.command}\n${await scriptText($, e.command)}`, ran.text ?? '')
       await notePrs($, created)
       if (findPrs(created).length > 0) {
         void refreshStatus($)
@@ -619,7 +635,7 @@ export const register: Register = on => {
           if (!status) {
             return (
               <Box flexDirection="row" gap={1}>
-                <Button key={scope} plain hover={hover(scope)} label={clip(`${pr.owner}/${pr.repo}#${pr.number}`, width - 3)} onPress={() => openUrl($, graphiteUrl(pr))} />
+                <Button key={scope} plain hover={hover(scope)} label={clip(`${pr.owner}/${pr.repo}#${pr.number}`, width - 3)} onPress={() => openUrl($, prLink(pr, host))} />
                 <Box flexGrow={1} />
                 {copyOne}
               </Box>
@@ -631,7 +647,7 @@ export const register: Register = on => {
 
           return (
             <Box flexDirection="row" gap={1}>
-              <Button key={scope} plain hover={hover(scope, statusColor(status))} label={clip(name, Math.max(8, room))} onPress={() => openUrl($, graphiteUrl(pr))} />
+              <Button key={scope} plain hover={hover(scope, statusColor(status))} label={clip(name, Math.max(8, room))} onPress={() => openUrl($, prLink(pr, host))} />
               {parts.map(part => (
                 <Text color={part.color}>{part.text}</Text>
               ))}
