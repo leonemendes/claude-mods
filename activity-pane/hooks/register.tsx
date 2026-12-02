@@ -232,6 +232,7 @@ const AGENDA_REFRESH_MS = 5 * 60_000
 const TICK_MS = 60_000
 const LARGEST = { rows: 1000, columns: 1000 }
 const SHORTCUT_HINT = /^\([^)]*\)\s*(·\s*)?/
+const PR_PILL = /\s*·\s*PR #\d+/
 
 const FOOTER_GAP = 2
 
@@ -553,7 +554,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'PromptHint' }, ($, e, next) => {
-    const hint = e.props.hint.replace(SHORTCUT_HINT, '')
+    const hint = e.props.hint.replace(SHORTCUT_HINT, '').replace(PR_PILL, '')
 
     return e.surface === 'terminal' && hint !== '' ? next({ ...e, props: { ...e.props, hint } }) : next(e)
   })

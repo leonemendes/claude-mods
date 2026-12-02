@@ -524,11 +524,11 @@ test('the mode row drops the shortcut hint so the footer buttons keep their row'
   })
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   const hint = (text: string) => ({ plugin: 'activity-pane', component: 'PromptHint', requestId: 'hint', surface: 'terminal', props: { isDraft: false, isWorking: false, hint: text } }) as never
-  for (const text of ['(shift+tab to cycle) · ← 6 agents', '(shift+tab to cycle)', '? for shortcuts']) {
+  for (const text of ['(shift+tab to cycle) · ← 6 agents', '(shift+tab to cycle)', '? for shortcuts', '⏵⏵ auto mode on · PR #16']) {
     const ui = await $.ui.mount(hint(text))
     await ui.unmount()
   }
-  expect(drawn).toEqual(['← 6 agents', '(shift+tab to cycle)', '? for shortcuts'])
+  expect(drawn).toEqual(['← 6 agents', '(shift+tab to cycle)', '? for shortcuts', '⏵⏵ auto mode on'])
 })
 
 const SESSIONS = { ...PANE, requestId: 'sessions', props: { ...PANE.props, title: 'Sessions' } } as const
