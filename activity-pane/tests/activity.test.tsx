@@ -152,7 +152,7 @@ test('a plain Run sends nothing until Send to Claude is pressed', async ($, on) 
   await msg.unmount()
 })
 
-test('only PRs created in the session are listed, a press opens its Graphite page, ⧉ copies one link or all, and the links switch picks Graphite or GitHub', async ($, on) => {
+test('PRs the session creates or pushes are listed, a view adds nothing, a press opens its Graphite page, ⧉ copies one link or all, and the links switch picks Graphite or GitHub', async ($, on) => {
   base(on)
   const copied: string[] = []
   on('ui.copy', (_: unknown, e: any) => (copied.push(e.text), { value: { isCopied: true } }))
@@ -176,12 +176,12 @@ test('only PRs created in the session are listed, a press opens its Graphite pag
 
   const ui = await $.ui.mount(PR_PANE)
   const rows = await ui.findAll({ type: 'Button' })
-  expect(rows.map((one: any) => one.text)).toEqual(['[graphite]', 'github', '⧉ Copy all', 'acme/app#42', '⧉', 'acme/app#43', '⧉'])
+  expect(rows.map((one: any) => one.text)).toEqual(['[graphite]', 'github', '⧉ Copy all', 'acme/app#42', '⧉', 'acme/app#40', '⧉', 'acme/app#43', '⧉'])
   await ui.press({ key: 'pr:acme/app#43' })
   expect(argvs.at(-1)).toEqual(['open', 'https://app.graphite.com/github/pr/acme/app/43'])
   await ui.press({ key: 'copy:acme/app#42' })
   await ui.press({ key: 'pr-copy-all' })
-  expect(copied).toEqual(['https://app.graphite.com/github/pr/acme/app/42', 'https://app.graphite.com/github/pr/acme/app/42\nhttps://app.graphite.com/github/pr/acme/app/43'])
+  expect(copied).toEqual(['https://app.graphite.com/github/pr/acme/app/42', 'https://app.graphite.com/github/pr/acme/app/42\nhttps://app.graphite.com/github/pr/acme/app/40\nhttps://app.graphite.com/github/pr/acme/app/43'])
   await ui.press({ key: 'host:github' })
   expect(saved).toEqual(['github'])
   expect((await ui.find({ type: 'Text', text: '[github]' }))?.text).toBe('[github]')
@@ -191,6 +191,28 @@ test('only PRs created in the session are listed, a press opens its Graphite pag
   expect(argvs.at(-1)).toEqual(['open', 'https://github.com/acme/app/pull/43'])
   await ui.unmount()
 
+})
+
+test('a push whose output shows no PR link lists the PR of the branch, looked up in the folder it cd-ed into', async ($, on) => {
+  base(on)
+  on('env.get', (_: unknown, e: any) => ({ value: e.name === 'CLAUDE_JOB_DIR' ? '/jobs/x' : '/Users/me' }))
+  on('tool.call', () => ({ result: {}, text: 'WARNING: diverged branch\nedited 1310' }))
+  const runs: { argv: string[]; cwd?: string }[] = []
+  on('process.run', (_: unknown, e: any) => {
+    runs.push({ argv: e.argv, cwd: e.init?.cwd ?? e.cwd })
+    const isLookup = e.argv?.at(-1)?.includes('-q .url')
+    return { value: { exitCode: isLookup ? 0 : 1, stdout: isLookup ? 'https://github.com/acme/app/pull/1310\n' : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  await $.tool.call({ tool: 'Bash', command: 'cd $CLAUDE_JOB_DIR/wt/hw-f && gt submit --no-edit 2>&1 | tail -2' })
+  for (let i = 0; i < 200; i++) await Promise.resolve()
+
+  const lookups = runs.filter(one => one.argv?.at(-1)?.includes('-q .url'))
+  expect(lookups.map(one => one.cwd)).toEqual(['/jobs/x/wt/hw-f'])
+  const ui = await $.ui.mount(PR_PANE)
+  expect((await ui.findAll({ type: 'Button' })).map((one: any) => one.text)).toContain('acme/app#1310')
+  await ui.unmount()
 })
 
 test('a long path outside the project keeps its file name, home as ~ and leading folders cut to …/', async ($, on) => {

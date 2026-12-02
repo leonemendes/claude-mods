@@ -6,12 +6,13 @@ const FIELDS = 'title,state,isDraft,additions,deletions,reviewDecision,statusChe
 const TIMEOUT_MS = 30_000
 const PASSED = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const FAILED = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
-const VIEW = `gh pr view "$2" -R "$1" --json ${FIELDS}`
-const SCRIPT = `${VIEW} 2>/dev/null && exit 0
+const anyAccount = (view: string) => `${view} 2>/dev/null && exit 0
 for u in $(gh auth status --json hosts --jq '.hosts["github.com"][].login' 2>/dev/null); do
-  GH_TOKEN="$(gh auth token --user "$u")" ${VIEW} 2>/dev/null && exit 0
+  GH_TOKEN="$(gh auth token --user "$u")" ${view} 2>/dev/null && exit 0
 done
 exit 1`
+const SCRIPT = anyAccount(`gh pr view "$2" -R "$1" --json ${FIELDS}`)
+const BRANCH_SCRIPT = anyAccount('gh pr view --json url -q .url')
 
 type Check = { conclusion?: string | null; state?: string | null; status?: string | null }
 
@@ -40,6 +41,16 @@ export async function fetchStatus($: EngineInterface, pr: PullRequest): Promise<
     return ran.exitCode === 0 ? parseStatus(ran.stdout, Date.now()) : null
   } catch {
     return null
+  }
+}
+
+export async function branchPrUrl($: EngineInterface, cwd?: string): Promise<string> {
+  try {
+    const ran = await $.process.run(['/bin/zsh', '-lc', BRANCH_SCRIPT], { cwd, timeoutMs: TIMEOUT_MS })
+
+    return ran.exitCode === 0 ? ran.stdout.trim() : ''
+  } catch {
+    return ''
   }
 }
 
