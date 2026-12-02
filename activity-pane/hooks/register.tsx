@@ -10,7 +10,7 @@ import type { Block } from './blocks'
 import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
 import { replyIcon } from './icon'
 import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
-import { fetchStatus, lineCounts, statusColor } from './prs'
+import { branchPrUrl, fetchStatus, lineCounts, statusColor } from './prs'
 
 const PANE = 'activity'
 const TITLE = 'Files'
@@ -117,17 +117,22 @@ const GH_PR_CREATE = /\bgh\s+pr\s+create\b/
 const GT = /(^|[\s;&|(])gt\s/
 
 const SCRIPT_RUN = /(?:^|[\s;&|(])(?:bash|sh|zsh)\s+["']?([^\s"';&|]+\.sh)/g
+const PUSH = /(?:^|[\s;&|(])(?:gt\s+(?:submit|ss)|git\s+push)\b/
+const CD = /(?:^|[\s;&|(])cd\s+["']?([^\s"';&|)]+)/g
+
+async function expandPath($: EngineInterface, path: string): Promise<string> {
+  const vars: Record<string, string> = {
+    HOME: (await $.env.get('HOME').catch(() => undefined)) ?? '',
+    CLAUDE_JOB_DIR: (await $.env.get('CLAUDE_JOB_DIR').catch(() => undefined)) ?? '',
+    TMPDIR: (await $.env.get('TMPDIR').catch(() => undefined)) ?? '',
+  }
+  return path.replace(/^~(?=\/|$)/, '$HOME').replace(/\$\{?([A-Z_][A-Z0-9_]*)\}?/g, (_, name: string) => vars[name] ?? '')
+}
 
 async function scriptText($: EngineInterface, command: string): Promise<string> {
   const texts: string[] = []
   for (const match of command.matchAll(SCRIPT_RUN)) {
-    const vars: Record<string, string> = {
-      HOME: (await $.env.get('HOME').catch(() => undefined)) ?? '',
-      CLAUDE_JOB_DIR: (await $.env.get('CLAUDE_JOB_DIR').catch(() => undefined)) ?? '',
-      TMPDIR: (await $.env.get('TMPDIR').catch(() => undefined)) ?? '',
-    }
-    const path = match[1]!.replace(/\$\{?([A-Z_][A-Z0-9_]*)\}?/g, (_, name: string) => vars[name] ?? '')
-    texts.push(await $.fs.read(path).catch(() => ''))
+    texts.push(await $.fs.read(await expandPath($, match[1]!)).catch(() => ''))
   }
   return texts.join('\n')
 }
@@ -137,10 +142,20 @@ function createdPrText(command: string, output: string): string {
     return output
   }
   if (GT.test(command)) {
-    return output.split('\n').filter(line => /\(created\)\s*$/.test(line)).join('\n')
+    return output.split('\n').filter(line => /\((?:created|updated)\)\s*$/.test(line)).join('\n')
   }
 
   return ''
+}
+
+async function notePushedBranch($: EngineInterface, command: string): Promise<void> {
+  const dir = [...command.matchAll(CD)].at(-1)?.[1]
+  const url = await branchPrUrl($, dir === undefined ? undefined : await expandPath($, dir))
+  if (findPrs(url).length > 0) {
+    await notePrs($, url)
+    await syncFooter($)
+    void refreshStatus($)
+  }
 }
 
 function prKey(pr: PullRequest): string {
@@ -232,6 +247,7 @@ const AGENDA_REFRESH_MS = 5 * 60_000
 const TICK_MS = 60_000
 const LARGEST = { rows: 1000, columns: 1000 }
 const SHORTCUT_HINT = /^\([^)]*\)\s*(·\s*)?/
+const PR_PILL = /\s*·\s*PR #\d+/
 
 const FOOTER_GAP = 2
 
@@ -363,10 +379,13 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     if (e.tool === 'Bash' && ran.deny === undefined) {
-      const created = createdPrText(`${e.command}\n${await scriptText($, e.command)}`, ran.text ?? '')
+      const command = `${e.command}\n${await scriptText($, e.command)}`
+      const created = createdPrText(command, ran.text ?? '')
       await notePrs($, created)
       if (findPrs(created).length > 0) {
         void refreshStatus($)
+      } else if (PUSH.test(command)) {
+        void notePushedBranch($, e.command)
       }
       await syncFooter($)
     }
@@ -553,7 +572,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'PromptHint' }, ($, e, next) => {
-    const hint = e.props.hint.replace(SHORTCUT_HINT, '')
+    const hint = e.props.hint.replace(SHORTCUT_HINT, '').replace(PR_PILL, '')
 
     return e.surface === 'terminal' && hint !== '' ? next({ ...e, props: { ...e.props, hint } }) : next(e)
   })
