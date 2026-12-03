@@ -407,7 +407,7 @@ export async function popupClosed($: EngineInterface, id: string): Promise<void>
   if (id === PANE) await update($, pendingStop, () => null)
 }
 
-export const OWN_PANES = new Set(['activity', 'prs', ...Object.values(POPUPS).map(one => one.id)])
+export const OWN_PANES = new Set(['activity', 'prs', 'desk', ...Object.values(POPUPS).map(one => one.id)])
 
 // Another mod opened a pane: close ours, so its pane takes our place instead of a tab.
 export async function yieldToOtherPane($: EngineInterface, id: string): Promise<void> {

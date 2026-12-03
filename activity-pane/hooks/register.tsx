@@ -8,14 +8,18 @@ import { drawTable, hash, parseBlocks } from './blocks'
 import { buildDiff } from './diff'
 import type { Block } from './blocks'
 import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
+import { refreshDesk, REFRESH_MS } from './desk/refresh'
+import { deskPane } from './desk/view'
 import { replyIcon } from './icon'
 import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
-import { branchPrUrl, fetchStatus, lineCounts, statusColor } from './prs'
+import { branchPrUrl, fetchStatus, lineCounts, openUrl, statusColor } from './prs'
 
 const PANE = 'activity'
 const TITLE = 'Files'
 const PR_PANE = 'prs'
 const PR_TITLE = 'PRs'
+const DESK_PANE = 'desk'
+const DESK_TITLE = 'Issue Desk'
 const KEEP = 200
 const BACK = 'back'
 const EDIT_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']
@@ -273,20 +277,15 @@ async function togglePane($: EngineInterface, id: string = PANE): Promise<void> 
     await $.ui.close({ id })
   } else {
     await closeOthers($, id)
-    await $.ui.open({ id, title: id === PR_PANE ? PR_TITLE : TITLE, focus: true, ...LARGEST })
+    await $.ui.open({ id, title: id === PR_PANE ? PR_TITLE : id === DESK_PANE ? DESK_TITLE : TITLE, focus: true, ...LARGEST })
+    if (id === DESK_PANE) {
+      void refreshDesk($)
+    }
     if (id === PR_PANE) {
       void refreshStatus($)
     }
   }
   await syncFooter($)
-}
-
-async function openUrl($: EngineInterface, url: string): Promise<void> {
-  try {
-    await $.process.run(['open', url], { timeoutMs: 10_000 })
-  } catch {
-    $.ui.toast('Could not open the link')
-  }
 }
 
 async function openFile($: EngineInterface, path: string): Promise<void> {
@@ -336,6 +335,7 @@ function fitPath(path: string, width: number): string {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'activity', description: 'Open the Files pane: files Claude changed, click one for its diff' })
+    await $.command.register({ name: 'desk', description: 'Open the Issue Desk: projects with their issues, PRs and background agents' })
     void syncFooter($)
     void refreshAgenda($, () => syncFooter($))
     $.clock.every(AGENDA_REFRESH_MS, () => refreshAgenda($, () => syncFooter($)))
@@ -343,6 +343,11 @@ export const register: Register = on => {
     $.clock.every(STATUS_REFRESH_MS, async () => {
       if (await isPaneShown($, PR_PANE)) {
         await refreshStatus($)
+      }
+    })
+    $.clock.every(REFRESH_MS, async () => {
+      if (await isPaneShown($, DESK_PANE)) {
+        await refreshDesk($)
       }
     })
     await startSessions($)
@@ -359,6 +364,14 @@ export const register: Register = on => {
     return { text: 'Files pane opened.' }
   })
 
+  on('command.run', { command: 'desk' }, async $ => {
+    await togglePane($, DESK_PANE)
+
+    return { text: 'Issue Desk toggled.' }
+  })
+
+  on('ui.render', { component: 'Pane', requestId: DESK_PANE }, ($, e) => deskPane($, e))
+
   on('ui.open', async ($, e, next) => {
     const opened = await next(e)
     await yieldToOtherPane($, e.id)
@@ -369,7 +382,7 @@ export const register: Register = on => {
   on('ui.close', async ($, e, next) => {
     const closed = await next(e)
     await popupClosed($, e.id)
-    if (e.id === PANE || e.id === PR_PANE) {
+    if (e.id === PANE || e.id === PR_PANE || e.id === DESK_PANE) {
       await syncFooter($)
     }
 

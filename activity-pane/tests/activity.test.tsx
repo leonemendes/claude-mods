@@ -798,7 +798,7 @@ test('closing a popup clears its status line highlight and disarms a pending ✗
 })
 
 test('the mod knows its own panes, so only a pane from another mod (like Compass) makes it yield', () => {
-  expect([...OWN_PANES].sort()).toEqual(['activity', 'calendar', 'context', 'model', 'prs', 'sessions'])
+  expect([...OWN_PANES].sort()).toEqual(['activity', 'calendar', 'context', 'desk', 'model', 'prs', 'sessions'])
   expect(OWN_PANES.has('session-compass')).toBe(false)
 })
 
