@@ -5,11 +5,15 @@ import { hover, loadAgents } from '../sessions'
 import { act, actArgv, actPrompt } from './agents'
 import { homeDir } from './config'
 import type { Row } from './model'
-import { setDesk } from './state'
+import { setDesk, withBusy } from './state'
 import type { DeskContext } from './ui'
 import type { DeskIssue, DeskRepo } from './types'
 
-async function start($: EngineInterface, launch: string[], issue: DeskIssue, repo: DeskRepo): Promise<void> {
+function start($: EngineInterface, launch: string[], issue: DeskIssue, repo: DeskRepo) {
+  return withBusy($, 'act', () => startNow($, launch, issue, repo))
+}
+
+async function startNow($: EngineInterface, launch: string[], issue: DeskIssue, repo: DeskRepo): Promise<void> {
   try {
     await act($, actArgv(launch, issue, repo), repo, await homeDir($))
     $.ui.toast(`Started code · ${issue.key}`)

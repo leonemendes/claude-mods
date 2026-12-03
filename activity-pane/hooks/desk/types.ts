@@ -51,7 +51,7 @@ export type DeskData = {
   repos: Record<string, RepoData>
   issues: Record<string, IssuesResult>
   details: Record<string, IssueDetail | null>
-  me: { login: string | null; email: string | null }
+  me: { logins: string[]; email: string | null }
   map: string | null
   subjects: Record<string, string>
   at: number | null

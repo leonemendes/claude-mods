@@ -18,7 +18,7 @@ const classified = (f: ReturnType<typeof fakes>) => f.ran.filter(one => isClassi
 const billing = JSON.stringify({ 'ACME-12': 'Billing', 'pr:acme/app#9': 'Billing' })
 
 test('the classify argv carries only the fixed prompt', () => {
-  expect(classifyArgv()).toEqual(['claude', '-p', '--model', 'haiku', '--output-format', 'text', CLASSIFY_PROMPT])
+  expect(classifyArgv()).toEqual(['claude', '-p', '--model', 'haiku', '--output-format', 'text', CLASSIFY_PROMPT, '--tools', ''])
 })
 
 test('parseSubjects takes the first JSON block and keeps string values, subjectOf falls back to the tag and Other', () => {

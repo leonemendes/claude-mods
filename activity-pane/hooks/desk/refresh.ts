@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { currentAgents } from './agents'
 import { loadConfig } from './config'
 import { archStates, mainCheckout, mapUrl } from './architecture'
-import { ghLogin, listMergedPrs, listOpenPrs } from './github'
+import { ghLogins, listMergedPrs, listOpenPrs } from './github'
 import { getIssue, listIssues, whoEmail } from './linear'
 import { buildProject } from './model'
 import { readData, setData, setNeeds } from './state'
@@ -12,11 +12,11 @@ import type { DeskProject, IssuesResult, RepoData } from './types'
 
 export const REFRESH_MS = 2 * 60_000
 
-async function loadRepos($: EngineInterface, project: DeskProject, login: string | null): Promise<Record<string, RepoData>> {
+async function loadRepos($: EngineInterface, project: DeskProject, logins: string[]): Promise<Record<string, RepoData>> {
   const repos: Record<string, RepoData> = {}
   for (const repo of project.repos) {
-    const open = await listOpenPrs($, repo.slug, login)
-    const merged = await listMergedPrs($, repo.slug, login)
+    const open = await listOpenPrs($, repo.slug, logins)
+    const merged = await listMergedPrs($, repo.slug, logins)
     repos[repo.slug] = {
       open: open ?? [],
       merged,
@@ -36,14 +36,14 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
     const config = await loadConfig($)
     let repos: Record<string, RepoData> = {}
     const issues: Record<string, IssuesResult> = {}
-    let login: string | null = null
+    let logins: string[] = []
     let email: string | null = null
     if ('config' in config) {
       const { projects } = config.config
-      login = projects.some(one => one.repos.length > 0) ? await ghLogin($) : null
+      logins = projects.some(one => one.repos.length > 0) ? await ghLogins($) : []
       email = projects.some(one => one.linear.length > 0) ? await whoEmail($) : null
       for (const project of projects) {
-        repos = { ...repos, ...(await loadRepos($, project, login)) }
+        repos = { ...repos, ...(await loadRepos($, project, logins)) }
         for (const name of project.linear) {
           issues[name] = await listIssues($, name)
         }
@@ -51,7 +51,7 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
     }
     const map = await mapUrl($)
     const subjects = await storedSubjects($)
-    await setData($, data => ({ ...data, config, repos, issues, map, subjects, me: { login, email }, at: Date.now() }))
+    await setData($, data => ({ ...data, config, repos, issues, map, subjects, me: { logins, email }, at: Date.now() }))
     if ('config' in config) {
       const data = await readData($)
       const agents = await currentAgents($, data, false)

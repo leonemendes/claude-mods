@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { CONFIG, CONFIG_PATH, fakes, ghFake, hasText, keys, mountLoaded, prJson } from './desk-fakes'
+import { CONFIG, CONFIG_PATH, fakes, ghArgs, ghFake, hasText, keys, mountLoaded, prJson } from './desk-fakes'
 
 const REPO = '/home/u/code/app'
 const FOLDER = '/home/u/.h-architecture/app'
@@ -55,16 +55,16 @@ test('approve needs a second press, review runs the code-review command, and lin
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'tab:prs' })
   await ui.press({ key: 'pr:acme/app#12' })
-  const approve = ['gh', 'pr', 'review', '12', '-R', 'acme/app', '--approve']
+  const approve = ['pr', 'review', '12', '-R', 'acme/app', '--approve']
   await ui.press({ key: 'approve' })
   expect(await hasText(ui, /Approve #12\?/)).toBe(true)
-  expect(f.ran.map(one => one.argv)).not.toContainEqual(approve)
+  expect(f.ran.map(one => ghArgs(one.argv))).not.toContainEqual(approve)
   await ui.press({ key: 'approve' })
-  expect(f.ran.map(one => one.argv)).toContainEqual(approve)
+  expect(f.ran.map(one => ghArgs(one.argv))).toContainEqual(approve)
 
   await ui.press({ key: 'review' })
   const review = started(f).at(-1)!.argv
-  expect(review).toEqual(['claude', '--bg', '-n', 'review · #12', '--model', 'sonnet', '/code-review https://github.com/acme/app/pull/12'])
+  expect(review).toEqual(['claude', '--bg', '-n', 'review · app#12', '--model', 'sonnet', '/code-review https://github.com/acme/app/pull/12'])
   expect(review.join(' ')).not.toMatch(/--comment|--post/)
 
   for (const [key, url] of [

@@ -42,6 +42,6 @@ export type Agenda = { meetings: Meeting[]; error: string | null; fetchedAt: num
 
 declare module 'claude-code' {
   interface PluginState {
-    'activity-pane': { edits: FileEdit[]; selected: string | null; runs: Record<string, Run>; prs: PullRequest[]; prStatus: Record<string, PrStatus>; agents: Agent[]; pendingStop: string | null; isDoneShown: boolean; picked: Picked | null; linkHost: 'graphite' | 'github'; openPopup: string | null; openEvents: string[]; drawings: Record<string, Drawing>; agenda: Agenda; now: number; desk: DeskUi; deskData: DeskData; deskNeedsCount: number }
+    'activity-pane': { edits: FileEdit[]; selected: string | null; runs: Record<string, Run>; prs: PullRequest[]; prStatus: Record<string, PrStatus>; agents: Agent[]; pendingStop: string | null; isDoneShown: boolean; picked: Picked | null; linkHost: 'graphite' | 'github'; openPopup: string | null; openEvents: string[]; drawings: Record<string, Drawing>; agenda: Agenda; now: number; desk: DeskUi; deskData: DeskData; deskNeedsCount: number; deskBusy: string | null }
   }
 }

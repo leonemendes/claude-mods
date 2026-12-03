@@ -5,6 +5,7 @@ import type { DeskIssue, IssueDetail, IssuesResult } from './types'
 const SERVERS = ['claude.ai Linear', 'claude_ai_Linear']
 const FIELDS = ['id', 'title', 'status', 'statusType', 'labels', 'assignee', 'project', 'priority', 'gitBranchName', 'url']
 const PAGE = 100
+const MAX_PAGES = 20
 const CACHE_KEY = 'desk-issues'
 const CLOSED = new Set(['completed', 'canceled'])
 
@@ -51,11 +52,14 @@ export async function listIssues($: EngineInterface, project: string): Promise<I
   const issues: DeskIssue[] = []
   try {
     let cursor: string | undefined
-    do {
+    const seen = new Set<string>()
+    for (let pages = 0; pages < MAX_PAGES; pages++) {
       const page = await callLinear($, 'list_issues', { project, limit: PAGE, fields: FIELDS, ...(cursor ? { cursor } : {}) })
       issues.push(...((page.issues ?? []) as Raw[]).map(one => toIssue(one, project)))
-      cursor = page.hasNextPage ? String(page.cursor) : undefined
-    } while (cursor)
+      cursor = page.hasNextPage && page.cursor ? String(page.cursor) : undefined
+      if (cursor === undefined || seen.has(cursor)) break
+      seen.add(cursor)
+    }
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error), issues: await cached($, project) }
   }

@@ -5,6 +5,7 @@ import { hover } from '../sessions'
 
 import { showLogs } from './agents-view'
 import { linkPr } from './classify'
+import { reviewName } from './architecture'
 import { prFilesUrl, prGraphiteUrl, prUrl } from './github'
 import { pressApprove, reviewPr, syncMap } from './pr-actions'
 import { setDesk } from './state'
@@ -51,7 +52,7 @@ function findings(logs: string | undefined): number {
 
 function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
   const { Box, Button, Text } = ctx.ui
-  const reviewer = ctx.agents.find(one => one.name === `review · #${pr.number}`)
+  const reviewer = ctx.agents.find(one => one.name === reviewName(pr))
   const issue = [...ctx.model.groups.needs, ...ctx.model.groups.progress, ...ctx.model.groups.todo, ...ctx.model.groups.backlog].find(row => linkPr(pr, row.issue))
   const isOpen = pr.mergedAt === undefined
   const logs = reviewer === undefined ? undefined : ctx.state.logs[reviewer.id]
@@ -76,7 +77,7 @@ function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
       {isOpen && (
         <Box flexDirection="row" gap={2} marginTop={1}>
           <Button key="review" plain hotkey="r" hover={hover('review')} label="r review with Claude" onPress={() => reviewPr($, ctx.launch, pr)} />
-          <Button key="approve" plain hotkey="v" hover={hover('approve', 'success')} label="v approve…" onPress={() => pressApprove($, pr, ctx.state.confirm)} />
+          <Button key="approve" plain hotkey="v" hover={hover('approve', 'success')} label="v approve…" onPress={() => pressApprove($, pr)} />
         </Box>
       )}
       {ctx.state.confirm === `approve:${prKey(pr)}` && <Text color="warning">{`Approve #${pr.number}? Press v again to confirm.`}</Text>}
@@ -117,7 +118,7 @@ export function prsTab($: EngineInterface, ctx: DeskContext) {
   const chosen = [...pulls, ...mergedPrs(ctx).map(one => one.pr)].find(one => `pr:${prKey(one)}` === state.selected)
   if (chosen) return detail($, ctx, chosen)
   const bySubject = new Map<string, DeskPr[]>()
-  for (const pr of pulls) {
+  for (const pr of pulls.filter(one => one.mine || one.asksMe)) {
     const subject = subjectOf(`pr:${prKey(pr)}`, pr.title, ctx.data.subjects)
     bySubject.set(subject, [...(bySubject.get(subject) ?? []), pr])
   }
@@ -129,7 +130,9 @@ export function prsTab($: EngineInterface, ctx: DeskContext) {
           { title: 'Yours', rows: pulls.filter(one => one.mine && !one.asksMe) },
         ]
   const merged = mergedGroup($, ctx)
-  if (groups.every(one => one.rows.length === 0) && merged === null) return <Text dimColor>No watched PRs.</Text>
+  const failures = ctx.project.repos.flatMap(repo => (ctx.data.repos[repo.slug]?.error ? [ctx.data.repos[repo.slug]!.error!] : []))
+  const errors = failures.map(one => <Text dimColor>{one}</Text>)
+  if (groups.every(one => one.rows.length === 0) && merged === null) return failures.length > 0 ? <Box flexDirection="column">{errors}</Box> : <Text dimColor>No watched PRs.</Text>
 
   return (
     <Box flexDirection="column">
@@ -142,6 +145,7 @@ export function prsTab($: EngineInterface, ctx: DeskContext) {
         ),
       )}
       {merged}
+      {errors}
     </Box>
   )
 }

@@ -355,7 +355,9 @@ export const register: Register = on => {
       }
     })
     await startSessions($)
-    void refreshDesk($).then(() => syncFooter($))
+    if (e.isInteractive) {
+      void refreshDesk($).then(() => syncFooter($))
+    }
     void loadLinkHost($)
 
     return next(e)

@@ -11,7 +11,7 @@ const LEADING_TAG = /^\s*\[([^\]]+)\]\s*/
 
 export type Item = { id: string; title: string; labels: string[] }
 
-export const classifyArgv = (): string[] => ['claude', '-p', '--model', 'haiku', '--output-format', 'text', CLASSIFY_PROMPT]
+export const classifyArgv = (): string[] => ['claude', '-p', '--model', 'haiku', '--output-format', 'text', CLASSIFY_PROMPT, '--tools', '']
 
 export const stripTag = (title: string): string => title.replace(LEADING_TAG, '')
 

@@ -7,6 +7,7 @@ import type { DeskPr } from './types'
 const OPEN_FIELDS = 'number,title,author,headRefName,isDraft,reviewDecision,statusCheckRollup,additions,deletions,changedFiles'
 const MERGED_FIELDS = `${OPEN_FIELDS},mergedAt,mergeCommit`
 const MERGED_LIMIT = 8
+const OPEN_LIMIT = 200
 
 type Check = { conclusion?: string | null; state?: string | null; status?: string | null }
 type Raw = Record<string, any>
@@ -19,7 +20,7 @@ function checksOf(rollup: Check[] | null): DeskPr['checks'] {
   return states.every(one => PASSED.has(one)) ? 'pass' : 'pending'
 }
 
-function toPr(raw: Raw, slug: string, login: string | null, asksMe: boolean): DeskPr {
+function toPr(raw: Raw, slug: string, logins: string[], asksMe: boolean): DeskPr {
   const author = String(raw.author?.login ?? '')
 
   return {
@@ -34,7 +35,7 @@ function toPr(raw: Raw, slug: string, login: string | null, asksMe: boolean): De
     additions: Number(raw.additions ?? 0),
     deletions: Number(raw.deletions ?? 0),
     changedFiles: Number(raw.changedFiles ?? 0),
-    mine: login !== null && author === login,
+    mine: logins.includes(author),
     asksMe,
     ...(raw.mergedAt ? { mergedAt: String(raw.mergedAt) } : {}),
     ...(raw.mergeCommit?.oid ? { mergeCommit: String(raw.mergeCommit.oid) } : {}),
@@ -51,23 +52,30 @@ function parseList(text: string | null): Raw[] | null {
   }
 }
 
-export async function ghLogin($: EngineInterface): Promise<string | null> {
-  return ((await gh($, ['api', 'user', '--jq', '.login'])) ?? '').trim() || null
+export async function ghLogins($: EngineInterface): Promise<string[]> {
+  const accounts = ((await gh($, ['auth', 'status', '--json', 'hosts', '--jq', '.hosts["github.com"][].login'])) ?? '').split('\n').map(one => one.trim())
+  const logins = accounts.filter(Boolean)
+  if (logins.length > 0) return logins
+  const current = ((await gh($, ['api', 'user', '--jq', '.login'])) ?? '').trim()
+
+  return current === '' ? [] : [current]
 }
 
-export async function listOpenPrs($: EngineInterface, slug: string, login: string | null): Promise<DeskPr[] | null> {
-  const base = ['pr', 'list', '-R', slug, '--state', 'open', '--json', OPEN_FIELDS]
+export async function listOpenPrs($: EngineInterface, slug: string, logins: string[]): Promise<DeskPr[] | null> {
+  const base = ['pr', 'list', '-R', slug, '--state', 'open', '--limit', String(OPEN_LIMIT), '--json', OPEN_FIELDS]
   const all = parseList(await gh($, base))
   if (all === null) return null
-  const asking = new Set((parseList(await gh($, [...base, '--search', 'review-requested:@me'])) ?? []).map(one => Number(one.number)))
+  const asking = parseList(await gh($, [...base, '--search', 'review-requested:@me'])) ?? []
+  const askingNumbers = new Set(asking.map(one => Number(one.number)))
+  const known = new Set(all.map(one => Number(one.number)))
 
-  return all.map(one => toPr(one, slug, login, asking.has(Number(one.number))))
+  return [...all, ...asking.filter(one => !known.has(Number(one.number)))].map(one => toPr(one, slug, logins, askingNumbers.has(Number(one.number))))
 }
 
-export async function listMergedPrs($: EngineInterface, slug: string, login: string | null, limit = MERGED_LIMIT): Promise<DeskPr[]> {
+export async function listMergedPrs($: EngineInterface, slug: string, logins: string[], limit = MERGED_LIMIT): Promise<DeskPr[]> {
   const list = parseList(await gh($, ['pr', 'list', '-R', slug, '--state', 'merged', '--limit', String(limit), '--json', MERGED_FIELDS]))
 
-  return (list ?? []).map(one => toPr(one, slug, login, false))
+  return (list ?? []).map(one => toPr(one, slug, logins, false))
 }
 
 export const prUrl = (pr: DeskPr): string => `https://github.com/${pr.repo}/pull/${pr.number}`

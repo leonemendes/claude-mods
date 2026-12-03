@@ -38,14 +38,23 @@ async function readText($: EngineInterface, path: string): Promise<string> {
   return $.fs.read(path).catch(() => '')
 }
 
-async function needsModel($: EngineInterface, folder: string, main: string, number: number): Promise<boolean> {
+async function checkOutput($: EngineInterface, main: string): Promise<string> {
+  try {
+    const ran = await $.process.run(['bun', expandHome(ARCH_TOOL, await homeDir($)), 'check'], { cwd: main, timeoutMs: CHECK_TIMEOUT_MS })
+    // shortcut: skip the model state when check fails; it lists files as plain text, upgrade when check gets a JSON mode
+    return ran.exitCode === 0 ? ran.stdout : ''
+  } catch {
+    return ''
+  }
+}
+
+async function needsModel($: EngineInterface, folder: string, check: string, number: number): Promise<boolean> {
   try {
     const entry = (await $.fs.list(`${folder}/history/merged`)).find(one => one.name.endsWith(`-pr${number}.json`))
     if (!entry) return false
     const files = (JSON.parse(await readText($, `${folder}/history/merged/${entry.name}`)).files ?? []) as unknown[]
-    const ran = await $.process.run(['bun', expandHome(ARCH_TOOL, await homeDir($)), 'check'], { cwd: main, timeoutMs: CHECK_TIMEOUT_MS })
-    // shortcut: skip the model state when check fails; it lists files as plain text, upgrade when check gets a JSON mode
-    return ran.exitCode === 0 && files.some(file => typeof file === 'string' && ran.stdout.includes(file))
+
+    return files.some(file => typeof file === 'string' && check.includes(file))
   } catch {
     return false
   }
@@ -72,8 +81,13 @@ export async function archStates($: EngineInterface, repo: DeskRepo, prs: DeskPr
   }
   const states: Record<number, ArchState> = {}
   for (const pr of prs) {
-    const state = await stateOf($, repo, pr, lines, syncedSha)
-    states[pr.number] = state === 'changed' && (await needsModel($, folder, main, pr.number)) ? 'model' : state
+    states[pr.number] = await stateOf($, repo, pr, lines, syncedSha)
+  }
+  if (Object.values(states).includes('changed')) {
+    const check = await checkOutput($, main)
+    for (const pr of prs) {
+      if (states[pr.number] === 'changed' && check !== '' && (await needsModel($, folder, check, pr.number))) states[pr.number] = 'model'
+    }
   }
 
   return states
@@ -93,6 +107,8 @@ function launchArgv(launch: string[], name: string, prompt: string): string[] {
 
 export const syncArgv = (launch: string[], repoName: string): string[] => launchArgv(launch, `arch · ${repoName} sync`, '/h-architecture sync, then publish')
 
-export const reviewArgv = (launch: string[], pr: DeskPr): string[] => launchArgv(launch, `review · #${pr.number}`, `/code-review https://github.com/${pr.repo}/pull/${pr.number}`)
+export const reviewName = (pr: DeskPr): string => `review · ${pr.repo.split('/')[1] ?? pr.repo}#${pr.number}`
 
-export const approveArgv = (pr: DeskPr): string[] => ['gh', 'pr', 'review', String(pr.number), '-R', pr.repo, '--approve']
+export const reviewArgv = (launch: string[], pr: DeskPr): string[] => launchArgv(launch, reviewName(pr), `/code-review https://github.com/${pr.repo}/pull/${pr.number}`)
+
+export const approveArgs = (pr: DeskPr): string[] => ['pr', 'review', String(pr.number), '-R', pr.repo, '--approve']

@@ -4,6 +4,7 @@ import { age, copyAttach, pressStop } from '../sessions'
 import { hover } from '../sessions'
 
 import { agentLogs } from './agents'
+import { mentions } from './classify'
 import { loadDetail } from './refresh'
 import { setDesk } from './state'
 import { clip } from './ui'
@@ -84,7 +85,7 @@ function agentRow($: EngineInterface, ctx: DeskContext, agent: LinkedAgent) {
 export function agentsTab($: EngineInterface, ctx: DeskContext) {
   const { Box, Text } = ctx.ui
   const list = ctx.model.agents
-  const hasPr = (agent: LinkedAgent) => ctx.model.openPrs.some(pr => pr.headRefName.toLowerCase().includes((agent.issue ?? '\0').toLowerCase()))
+  const hasPr = (agent: LinkedAgent) => agent.issue !== null && ctx.model.openPrs.some(pr => mentions(pr.headRefName, agent.issue!))
   const done = list.filter(one => one.state !== 'blocked' && one.state !== 'working')
   const groups = [
     { title: 'Waiting on you', rows: list.filter(one => one.state === 'blocked') },

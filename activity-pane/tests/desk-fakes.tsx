@@ -30,6 +30,9 @@ export type Fakes = {
   copied: string[]
   submitted: any[]
   opened: any[]
+  hold?: (argv: string[]) => boolean
+  gate?: Promise<void>
+  open?: () => void
 }
 
 export function ghArgs(argv: string[]): string[] | null {
@@ -38,6 +41,9 @@ export function ghArgs(argv: string[]): string[] | null {
 
 export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
   const f: Fakes = { files: {}, run: () => undefined, ran: [], copied: [], submitted: [], opened: [], ...init }
+  f.gate = new Promise<void>(resolve => {
+    f.open = resolve
+  })
   on('command.register', () => ({ value: { command: 'x' } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/repo' }))
@@ -63,9 +69,10 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
   on('fs.write', () => ({ value: undefined }))
   on('ui.copy', (_: unknown, e: any) => (f.copied.push(e.text), { value: { isCopied: true } }))
   on('prompt.submit', (_: unknown, e: any) => (f.submitted.push({ text: e.text, asUser: e.asUser ?? e.origin?.asUser }), { text: e.text }))
-  on('process.run', (_: unknown, e: any) => {
+  on('process.run', async (_: unknown, e: any) => {
     const cwd = e.init?.cwd ?? e.cwd
     f.ran.push({ argv: e.argv, cwd, stdin: e.init?.stdin })
+    if (f.hold?.(e.argv)) await f.gate
     const out = f.run(e.argv, cwd)
     return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...out } }
   })
@@ -97,6 +104,7 @@ export function ghFake(open: unknown[], asking: unknown[] = [], merged: unknown[
     const args = ghArgs(argv)
     if (!args) return undefined
     if (args[0] === 'api') return { exitCode: 0, stdout: 'sam\n' }
+    if (args[0] === 'auth') return { exitCode: 0, stdout: 'sam\nsam-work\n' }
     if (args[0] === 'pr' && args.includes('--state')) {
       const list = args.includes('merged') ? merged : args.includes('--search') ? asking : open
       return { exitCode: 0, stdout: JSON.stringify(list) }
