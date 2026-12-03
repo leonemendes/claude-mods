@@ -53,6 +53,19 @@ test('with Linear not connected the Issues tab says to connect it and the PRs ta
   await ui.unmount()
 })
 
+test('the Issues tab lists issues only, with a To do group, and the PRs tab counts only watched PRs', async ($, on) => {
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
+  const strangers = [prJson(40, { author: { login: 'kim' } }), prJson(41, { author: { login: 'kim' } })]
+  f.run = ghFake([prJson(12, { headRefName: 'sam/acme-2-fix', reviewDecision: 'CHANGES_REQUESTED' }), ...strangers])
+  f.mcp = linearFake([[issueJson('ACME-1', { statusType: 'started' }), issueJson('ACME-2'), issueJson('ACME-3')]])
+  const ui = await mountLoaded($, f)
+  expect((await keys(ui)).filter(one => one.startsWith('pr:'))).toEqual([])
+  expect(await hasText(ui, /Needs you · 1/)).toBe(true)
+  expect(await hasText(ui, /To do · 1/)).toBe(true)
+  expect(await hasText(ui, /PRs 1/)).toBe(true)
+  await ui.unmount()
+})
+
 test('opening an issue shows its description and comment count, and o opens it in Linear', async ($, on) => {
   const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
   f.run = ghFake([])

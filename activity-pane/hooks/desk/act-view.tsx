@@ -54,7 +54,7 @@ export function actView($: EngineInterface, ctx: DeskContext, row: Row) {
       )}
       {isOther && <Text color="warning">not assigned to you</Text>}
       <Box flexDirection="row" gap={2} marginTop={1}>
-        {repo !== undefined && ctx.isRepoFound && <Button key="act-go" plain hotkey="y" hover={hover('act-go', 'success')} label="y start agent" onPress={() => start($, ctx.launch, issue, repo)} />}
+        {repo !== undefined && ctx.isRepoFound && <Button key="act-go" plain hotkey="y" hover={hover('act-go', 'success')} label="start agent" onPress={() => start($, ctx.launch, issue, repo)} />}
         <Button key="act-cancel" plain hover={hover('act-cancel')} label="cancel" onPress={() => setDesk($, { confirm: null })} />
       </Box>
     </Box>

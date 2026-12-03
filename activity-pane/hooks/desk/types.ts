@@ -62,6 +62,7 @@ export type DeskUi = {
   project: string | null
   tab: 'issues' | 'prs' | 'agents'
   selected: string | null
+  cursor: string | null
   confirm: string | null
   repo: number
   isBacklogOpen: boolean

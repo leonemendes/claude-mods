@@ -1,38 +1,85 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
+import { openUrl } from '../prs'
 import { hover, readPendingStop, titled } from '../sessions'
 
-import { agentsTab } from './agents-view'
+import { agentsTab } from './agents-list'
 import { currentAgents, pathExists } from './agents'
+import { keyLine } from './card'
+import type { KeyDef, Tab } from './card'
 import { CONFIG_FILE, layoutFor } from './config'
-import { issuesTab } from './issues-view'
+import { issuesTab } from './issues-list'
 import { buildProject } from './model'
 import type { ProjectModel } from './model'
-import { prsTab } from './prs-view'
+import { prsTab } from './prs-list'
 import { runClassify, toggleGroup } from './subject-actions'
 import { refreshDesk } from './refresh'
 import { readData, readDesk, setDesk } from './state'
-import { clip } from './ui'
+import { COLOR, ageText, clip } from './ui'
 import type { DeskContext, Ui } from './ui'
-import type { DeskData, DeskProject } from './types'
+import type { DeskData, DeskProject, DeskUi } from './types'
 
-const SIDE = 24
+const SIDE = 20
+const GUTTER = 2
+const TABS = ['issues', 'prs', 'agents'] as const
 
-function projectsColumn($: EngineInterface, ui: Ui, data: DeskData, projects: DeskProject[], models: Record<string, ProjectModel>, active: string | null, width: number) {
-  const { Box, Button, Text } = ui
-  const hasNoMap = (project: DeskProject) => data.at !== null && project.repos.length > 0 && project.repos.every(repo => data.repos[repo.slug]?.arch === null)
+function projectsColumn($: EngineInterface, ctx: { ui: Ui; data: DeskData; state: DeskUi }, projects: DeskProject[], models: Record<string, ProjectModel>, active: string | null, width: number) {
+  const { Box, Button, Text } = ctx.ui
 
   return (
     <Box flexDirection="column" width={width} flexShrink={0}>
-      <Text dimColor>Projects</Text>
+      <Text color={COLOR.dim}>Projects</Text>
       {projects.map(one => {
-        const needs = models[one.name]!.needs
+        const model = models[one.name]!
+        const isActive = one.name === active
+        const count = model.needs > 0 ? `${model.needs} ●` : String(model.issueCount)
+        const room = Math.max(1, width - 2 - count.length - 1)
+        const background = isActive ? COLOR.selected : undefined
 
         return (
-          <Button key={`project:${one.name}`} plain hover={hover(`project:${one.name}`)} onPress={() => setDesk($, { project: one.name, selected: null, confirm: null })}>
-            <Text bold={one.name === active}>{clip(one.name, width - 6)}</Text>
-            {needs > 0 && <Text color="warning">{` ${needs} ●`}</Text>}
-            {hasNoMap(one) && <Text dimColor> no map</Text>}
+          <Button key={`project:${one.name}`} plain hover={hover(`project:${one.name}`)} onPress={() => setDesk($, { project: one.name, selected: null, cursor: null, confirm: null })}>
+            <Text backgroundColor={background} color={COLOR.blue}>{isActive ? '▌' : ' '}</Text>
+            <Text backgroundColor={background} bold={isActive}>{` ${clip(one.name, room).padEnd(room)} `}</Text>
+            <Text backgroundColor={background} color={model.needs > 0 ? COLOR.amber : COLOR.dim}>{count}</Text>
+          </Button>
+        )
+      })}
+    </Box>
+  )
+}
+
+function columnFooter($: EngineInterface, ctx: DeskContext) {
+  const { Box, Button, Text } = ctx.ui
+  if (ctx.state.tab === 'agents') {
+    const all = [...ctx.model.agents, ...ctx.unlinked]
+
+    return (
+      <Box flexDirection="column">
+        <Text color={COLOR.dim}>{`Working ${all.filter(one => one.state === 'working').length}`}</Text>
+        <Text color={COLOR.dim}>{`Waiting ${all.filter(one => one.state === 'blocked').length}`}</Text>
+      </Box>
+    )
+  }
+  if (ctx.state.tab !== 'prs' || ctx.project.repos.length === 0) return null
+
+  return (
+    <Box flexDirection="column">
+      <Text color={COLOR.dim}>Architecture</Text>
+      {ctx.project.repos.map(repo => {
+        const name = repo.slug.split('/')[1] ?? repo.slug
+        const map = ctx.data.map
+        if (ctx.data.repos[repo.slug]?.arch === null || map === null) {
+          return (
+            <Box flexDirection="column">
+              <Text color={COLOR.dim}>{clip(name, SIDE)}</Text>
+              <Text color={COLOR.dim}>  no map</Text>
+            </Box>
+          )
+        }
+
+        return (
+          <Button key={`map:${repo.slug}`} plain hover={hover(`map:${repo.slug}`)} onPress={() => openUrl($, map)}>
+            <Text color={COLOR.blue}>{clip(`${name} ↗`, SIDE)}</Text>
           </Button>
         )
       })}
@@ -43,36 +90,45 @@ function projectsColumn($: EngineInterface, ui: Ui, data: DeskData, projects: De
 function tabBar($: EngineInterface, ctx: DeskContext) {
   const { ui, state, model } = ctx
   const { Box, Button, Text } = ui
-  const tabs = [
-    { id: 'issues', label: 'Issues', hotkey: 'i', count: model.issueCount },
-    { id: 'prs', label: 'PRs', hotkey: 'p', count: model.openPrs.length },
-    { id: 'agents', label: 'Agents', hotkey: 'g', count: model.agents.length + ctx.unlinked.length },
-  ] as const
+  const counts = { issues: model.issueCount, prs: model.watched.length, agents: model.agents.length + ctx.unlinked.length }
+  const names = { issues: 'Issues', prs: 'PRs', agents: 'Agents' }
 
   return (
     <Box flexDirection="row" gap={2}>
-      {tabs.map(tab => (
-        <Button key={`tab:${tab.id}`} plain hotkey={state.selected === null ? tab.hotkey : undefined} hover={hover(`tab:${tab.id}`)} onPress={() => setDesk($, { tab: tab.id, selected: null, confirm: null })}>
-          <Text bold={tab.id === state.tab} color={tab.id === state.tab ? 'suggestion' : undefined}>{`${tab.label} ${tab.count}`}</Text>
+      {TABS.map(id => (
+        <Button key={`tab:${id}`} plain hover={hover(`tab:${id}`)} onPress={() => setDesk($, { tab: id, selected: null, cursor: null, confirm: null })}>
+          <Text bold={id === state.tab} color={id === state.tab ? COLOR.blue : COLOR.dim}>{`${names[id]} ${counts[id]}`}</Text>
         </Button>
       ))}
-      {state.tab !== 'agents' && (
-        <Box flexDirection="row" gap={2}>
-          {state.isClassifying ? (
-            <Text dimColor>classifying…</Text>
-          ) : (
-            <Button key="classify" plain hotkey="c" hover={hover('classify')} label="c Classify" onPress={() => runClassify($, ctx, false)} />
-          )}
-          {Object.keys(ctx.data.subjects).length > 0 && !state.isClassifying && <Button key="classify-all" plain hotkey="a" hover={hover('classify-all')} label="a all" onPress={() => runClassify($, ctx, true)} />}
-          <Button key="group-toggle" plain hotkey="u" hover={hover('group-toggle')} label={`u by ${state.groupBy === 'subject' ? 'status' : 'subject'}`} onPress={() => toggleGroup($, ctx)} />
-          {state.classifyError !== null && <Text color="error">{state.classifyError}</Text>}
-        </Box>
-      )}
+      <Box flexGrow={1} />
+      {state.tab !== 'agents' &&
+        (state.isClassifying ? (
+          <Text color={COLOR.dim}>classifying…</Text>
+        ) : (
+          <Box flexDirection="row" gap={2}>
+            <Button key="classify-btn" plain hover={hover('classify-btn')} onPress={() => runClassify($, ctx, false)}>
+              <Text color={COLOR.blue}>Classify</Text>
+            </Button>
+            <Button key="group-btn" plain hover={hover('group-btn')} onPress={() => toggleGroup($, ctx)}>
+              <Text color={COLOR.dim}>{`by ${state.groupBy}`}</Text>
+            </Button>
+          </Box>
+        ))}
     </Box>
   )
 }
 
-function content($: EngineInterface, ctx: DeskContext) {
+function subjectKeys($: EngineInterface, ctx: DeskContext): KeyDef[] {
+  if (ctx.state.tab === 'agents' || ctx.state.isClassifying) return []
+
+  return [
+    { id: 'classify', hotkey: 'c', label: 'classify', onPress: () => runClassify($, ctx, false) },
+    ...(Object.keys(ctx.data.subjects).length > 0 ? [{ id: 'classify-all', hotkey: 'a', label: 'classify all', onPress: () => runClassify($, ctx, true) }] : []),
+    { id: 'group-toggle', hotkey: 'u', label: ctx.state.groupBy === 'subject' ? 'by status' : 'by subject', onPress: () => toggleGroup($, ctx) },
+  ]
+}
+
+function content($: EngineInterface, ctx: DeskContext): Tab {
   if (ctx.state.tab === 'issues') return issuesTab($, ctx)
   if (ctx.state.tab === 'prs') return prsTab($, ctx)
 
@@ -97,6 +153,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const current = projects.find(one => one.name === state.project) ?? (layout === 'columns' ? projects[0]! : null)
   const repo = current?.repos[state.repo] ?? current?.repos[0]
   const isRepoFound = state.confirm === null || repo === undefined || (await pathExists($, repo.path))
+  const mainWidth = layout === 'columns' ? width - SIDE - GUTTER : width
   const ctx =
     current &&
     ({
@@ -112,35 +169,40 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
       pendingStop: await readPendingStop($),
       isRepoFound,
       now: Date.now(),
-      width,
+      width: mainWidth,
     } satisfies DeskContext)
-  const next = () => setDesk($, { project: projects[(projects.indexOf(current ?? projects[0]!) + 1) % projects.length]!.name, selected: null, confirm: null })
+  const next = () => setDesk($, { project: projects[(projects.indexOf(current ?? projects[0]!) + 1) % projects.length]!.name, selected: null, cursor: null, confirm: null })
+  const cycle = () => setDesk($, { tab: TABS[(TABS.indexOf(state.tab) + 1) % TABS.length]!, selected: null, cursor: null, confirm: null })
   const back = state.selected !== null || (layout === 'drill' && current !== null)
   const onBack = () => (state.confirm !== null ? setDesk($, { confirm: null }) : state.selected !== null ? setDesk($, { selected: null }) : setDesk($, { project: null }))
+  const out = ctx && content($, ctx)
+  const isList = state.selected === null
 
-  const main = ctx && (
-    <Box flexDirection="column" flexGrow={1}>
-      <Box flexDirection="row" gap={2}>
-        {back && <Button key="back" plain hotkey="b" hover={hover('back')} label={`◂ ${state.selected !== null ? current!.name : 'Projects'}`} onPress={onBack} />}
-        {state.selected === null && tabBar($, ctx)}
-        <Box flexGrow={1} />
-        <Button key="next-project" plain hotkey="n" hover={hover('next-project')} label="n next project" onPress={next} />
-      </Box>
+  const main = ctx && out && (
+    <Box flexDirection="column" width={mainWidth} flexShrink={0}>
+      {back && <Button key="back" plain hotkey="b" hover={hover('back')} label={`◂ ${state.selected !== null ? current!.name : 'Projects'}`} onPress={onBack} />}
+      {isList && tabBar($, ctx)}
+      {isList && <Text color={COLOR.border}>{'─'.repeat(mainWidth)}</Text>}
+      {state.classifyError !== null && <Text color={COLOR.red}>{clip(state.classifyError, mainWidth)}</Text>}
       <Box marginTop={1} flexDirection="column">
-        {content($, ctx)}
+        {out.body}
       </Box>
+      {isList && keyLine($, ctx, out.entries, out.entries.find(one => one.id === state.cursor)?.id ?? out.entries[0]?.id, [...(out.extra ?? []), ...subjectKeys($, ctx)], next, cycle)}
     </Box>
   )
 
   const body =
     layout === 'columns' ? (
-      <Box flexDirection="row" gap={2}>
-        {projectsColumn($, ui, data, projects, models, current!.name, SIDE)}
+      <Box flexDirection="row" gap={GUTTER}>
+        <Box flexDirection="column" width={SIDE} flexShrink={0}>
+          {projectsColumn($, { ui, data, state }, projects, models, current!.name, SIDE)}
+          <Box marginTop={1}>{columnFooter($, ctx!)}</Box>
+        </Box>
         {main}
       </Box>
     ) : (
-      main ?? projectsColumn($, ui, data, projects, models, null, width)
+      main || projectsColumn($, { ui, data, state }, projects, models, null, width)
     )
 
-  return titled(ui, 'Issue Desk', width, body, data.at === null ? '' : 'refreshed')
+  return titled(ui, 'Issue Desk', width, body, ageText(data.at, Date.now(), data.isLoading))
 }

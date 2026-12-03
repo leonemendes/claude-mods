@@ -29,6 +29,7 @@ const started = (f: ReturnType<typeof fakes>) => f.ran.filter(one => one.argv[0]
 test('without an architecture folder the project shows no map', async ($, on) => {
   const f = prFakes(on, false)
   const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
   expect(await hasText(ui, /no map/)).toBe(true)
   await ui.unmount()
 })

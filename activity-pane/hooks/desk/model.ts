@@ -6,6 +6,7 @@ export type ProjectModel = {
   groups: Record<Group, Row[]>
   issueCount: number
   openPrs: DeskPr[]
+  watched: DeskPr[]
   review: DeskPr[]
   loose: DeskPr[]
   needs: number
@@ -42,6 +43,7 @@ export function buildProject(project: DeskProject, data: DeskData, agents: Linke
     groups,
     issueCount: issues.length,
     openPrs,
+    watched: openPrs.filter(one => one.mine || one.asksMe),
     review,
     loose,
     needs: groups.needs.length + loose.length + review.length,

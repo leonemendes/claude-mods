@@ -9,7 +9,7 @@ export function projectItems(ctx: DeskContext): Item[] {
   const issues = Object.values(ctx.model.groups)
     .flat()
     .map(row => ({ id: row.issue.key, title: row.issue.title, labels: row.issue.labels }))
-  const prs = ctx.model.openPrs.filter(pr => pr.mine || pr.asksMe).map(pr => ({ id: `pr:${pr.repo}#${pr.number}`, title: pr.title, labels: [] }))
+  const prs = ctx.model.watched.map(pr => ({ id: `pr:${pr.repo}#${pr.number}`, title: pr.title, labels: [] }))
 
   return [...issues, ...prs]
 }
