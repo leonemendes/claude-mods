@@ -44,7 +44,7 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [] }))
   on('ui.toast', () => ({ value: undefined }))
-  on('clock.every', () => ({ value: () => undefined }))
+  on('clock.every', () => ({ value: undefined }))
   on('store.get', () => ({ value: null }))
   on('store.set', () => ({ value: undefined }))
   on('env.get', (_: unknown, e: any) => ({ value: e.name === 'HOME' ? '/home/u' : undefined }))

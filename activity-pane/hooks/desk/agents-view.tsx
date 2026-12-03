@@ -14,7 +14,7 @@ const ICON = { blocked: { mark: '◆', color: 'warning' }, working: { mark: '●
 
 const folder = (path: string | undefined): string => (path ?? '').split('/').filter(Boolean).at(-1) ?? ''
 
-async function showLogs($: EngineInterface, ctx: DeskContext, agent: LinkedAgent): Promise<void> {
+export async function showLogs($: EngineInterface, ctx: DeskContext, agent: LinkedAgent): Promise<void> {
   await setDesk($, { logs: { ...ctx.state.logs, [agent.id]: await agentLogs($, agent.id) } })
 }
 

@@ -62,7 +62,7 @@ test('opening an issue shows its description and comment count, and o opens it i
   expect(await hasText(ui, /The sample description\./)).toBe(true)
   expect(await hasText(ui, /2 comments ▸/)).toBe(true)
   await ui.press({ key: 'open-issue' })
-  expect(f.ran.at(-1)!.argv).toEqual(['open', 'https://linear.app/acme/issue/ACME-12'])
+  expect(f.ran.filter(one => one.argv[0] === 'open').map(one => one.argv)).toEqual([['open', 'https://linear.app/acme/issue/ACME-12']])
   await ui.press({ key: 'back' })
   expect(await keys(ui)).toContain('issue:ACME-12')
   await ui.unmount()

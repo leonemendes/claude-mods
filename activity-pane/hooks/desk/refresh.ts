@@ -2,7 +2,8 @@ import type { EngineInterface } from 'claude-code'
 
 import { currentAgents } from './agents'
 import { loadConfig } from './config'
-import { ghLogin, listOpenPrs } from './github'
+import { archStates, mainCheckout, mapUrl } from './architecture'
+import { ghLogin, listMergedPrs, listOpenPrs } from './github'
 import { getIssue, listIssues, whoEmail } from './linear'
 import { buildProject } from './model'
 import { readData, setData, setNeeds } from './state'
@@ -10,13 +11,18 @@ import type { DeskProject, IssuesResult, RepoData } from './types'
 
 export const REFRESH_MS = 2 * 60_000
 
-const EMPTY: RepoData = { open: [], merged: [], arch: null, main: null, error: null }
-
 async function loadRepos($: EngineInterface, project: DeskProject, login: string | null): Promise<Record<string, RepoData>> {
   const repos: Record<string, RepoData> = {}
   for (const repo of project.repos) {
     const open = await listOpenPrs($, repo.slug, login)
-    repos[repo.slug] = { ...EMPTY, open: open ?? [], error: open === null ? `could not read ${repo.slug} with gh` : null }
+    const merged = await listMergedPrs($, repo.slug, login)
+    repos[repo.slug] = {
+      open: open ?? [],
+      merged,
+      arch: await archStates($, repo, merged),
+      main: await mainCheckout($, repo),
+      error: open === null ? `could not read ${repo.slug} with gh` : null,
+    }
   }
 
   return repos
@@ -42,7 +48,8 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
         }
       }
     }
-    await setData($, data => ({ ...data, config, repos, issues, me: { login, email }, at: Date.now() }))
+    const map = await mapUrl($)
+    await setData($, data => ({ ...data, config, repos, issues, map, me: { login, email }, at: Date.now() }))
     if ('config' in config) {
       const data = await readData($)
       const agents = await currentAgents($, data, false)

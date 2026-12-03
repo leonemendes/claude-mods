@@ -13,12 +13,13 @@ import { refreshDesk } from './refresh'
 import { readData, readDesk, setDesk } from './state'
 import { clip } from './ui'
 import type { DeskContext, Ui } from './ui'
-import type { DeskProject } from './types'
+import type { DeskData, DeskProject } from './types'
 
 const SIDE = 24
 
-function projectsColumn($: EngineInterface, ui: Ui, projects: DeskProject[], models: Record<string, ProjectModel>, active: string | null, width: number) {
+function projectsColumn($: EngineInterface, ui: Ui, data: DeskData, projects: DeskProject[], models: Record<string, ProjectModel>, active: string | null, width: number) {
   const { Box, Button, Text } = ui
+  const hasNoMap = (project: DeskProject) => data.at !== null && project.repos.length > 0 && project.repos.every(repo => data.repos[repo.slug]?.arch === null)
 
   return (
     <Box flexDirection="column" width={width} flexShrink={0}>
@@ -30,6 +31,7 @@ function projectsColumn($: EngineInterface, ui: Ui, projects: DeskProject[], mod
           <Button key={`project:${one.name}`} plain hover={hover(`project:${one.name}`)} onPress={() => setDesk($, { project: one.name, selected: null, confirm: null })}>
             <Text bold={one.name === active}>{clip(one.name, width - 6)}</Text>
             {needs > 0 && <Text color="warning">{` ${needs} ●`}</Text>}
+            {hasNoMap(one) && <Text dimColor> no map</Text>}
           </Button>
         )
       })}
@@ -120,11 +122,11 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const body =
     layout === 'columns' ? (
       <Box flexDirection="row" gap={2}>
-        {projectsColumn($, ui, projects, models, current!.name, SIDE)}
+        {projectsColumn($, ui, data, projects, models, current!.name, SIDE)}
         {main}
       </Box>
     ) : (
-      main ?? projectsColumn($, ui, projects, models, null, width)
+      main ?? projectsColumn($, ui, data, projects, models, null, width)
     )
 
   return titled(ui, 'Issue Desk', width, body, data.at === null ? '' : 'refreshed')
