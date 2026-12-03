@@ -65,7 +65,7 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
   )
   if (!isCursor) {
     return (
-      <Box marginLeft={2} flexDirection="row" gap={1}>
+      <Box marginLeft={2} flexDirection="row" gap={1} hover={{ scope: hover(one.id).scope, backgroundColor: COLOR.card }}>
         {button}
         {one.trail}
       </Box>
