@@ -9,6 +9,7 @@ import { buildDiff } from './diff'
 import type { Block } from './blocks'
 import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
 import { refreshDesk, REFRESH_MS } from './desk/refresh'
+import { readNeeds } from './desk/state'
 import { deskPane } from './desk/view'
 import { replyIcon } from './icon'
 import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
@@ -255,14 +256,17 @@ const PR_PILL = /\s*·\s*PR #\d+/
 
 const FOOTER_GAP = 2
 
-async function footerLabels($: EngineInterface): Promise<{ files: string; pulls: string }> {
+type Labels = { files: string; pulls: string; desk: string }
+
+async function footerLabels($: EngineInterface): Promise<Labels> {
   const files = new Set((await read($, edits)).map(one => one.path)).size
   const pulls = (await read($, prs)).length
+  const needs = await readNeeds($)
 
-  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›' }
+  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: needs > 0 ? `desk ${needs} ●` : '' }
 }
 
-const footerWidth = (labels: { files: string; pulls: string }) => labels.files.length + FOOTER_GAP + labels.pulls.length
+const footerWidth = (labels: Labels) => labels.files.length + FOOTER_GAP + labels.pulls.length + (labels.desk === '' ? 0 : FOOTER_GAP + labels.desk.length)
 
 async function isPaneShown($: EngineInterface, id: string = PANE): Promise<boolean> {
   return (await $.ui.panes().catch(() => [])).some(one => one.id === id && one.isShown)
@@ -279,7 +283,7 @@ async function togglePane($: EngineInterface, id: string = PANE): Promise<void> 
     await closeOthers($, id)
     await $.ui.open({ id, title: id === PR_PANE ? PR_TITLE : id === DESK_PANE ? DESK_TITLE : TITLE, focus: true, ...LARGEST })
     if (id === DESK_PANE) {
-      void refreshDesk($)
+      void refreshDesk($).then(() => syncFooter($))
     }
     if (id === PR_PANE) {
       void refreshStatus($)
@@ -351,6 +355,7 @@ export const register: Register = on => {
       }
     })
     await startSessions($)
+    void refreshDesk($).then(() => syncFooter($))
     void loadLinkHost($)
 
     return next(e)
@@ -552,13 +557,18 @@ export const register: Register = on => {
     if (e.surface !== 'terminal') {
       return next(e)
     }
-    const { Box, Button } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const labels = await footerLabels($)
     const below = await withRowButtons($, e, await next(e))
     const button = (
       <Box flexDirection="row" gap={FOOTER_GAP}>
         <Button key="open-files" plain hover={hover('open-files')} label={labels.files} onPress={() => togglePane($)} />
         <Button key="open-prs" plain hover={hover('open-prs')} label={labels.pulls} onPress={() => togglePane($, PR_PANE)} />
+        {labels.desk !== '' && (
+          <Button key="open-desk" plain hover={hover('open-desk', 'warning')} onPress={() => togglePane($, DESK_PANE)}>
+            <Text color="warning">{labels.desk}</Text>
+          </Button>
+        )}
       </Box>
     )
     const label = { length: footerWidth(labels) }

@@ -29,6 +29,7 @@ export type Fakes = {
   ran: { argv: string[]; cwd?: string }[]
   copied: string[]
   submitted: any[]
+  opened: any[]
 }
 
 export function ghArgs(argv: string[]): string[] | null {
@@ -36,12 +37,12 @@ export function ghArgs(argv: string[]): string[] | null {
 }
 
 export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
-  const f: Fakes = { files: {}, run: () => undefined, ran: [], copied: [], submitted: [], ...init }
+  const f: Fakes = { files: {}, run: () => undefined, ran: [], copied: [], submitted: [], opened: [], ...init }
   on('command.register', () => ({ value: { command: 'x' } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/repo' }))
   on('session.id', () => ({ value: 's1' }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', (_: unknown, e: any) => (f.opened.push(e), { value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [] }))
   on('ui.toast', () => ({ value: undefined }))
   on('clock.every', () => ({ value: undefined }))
