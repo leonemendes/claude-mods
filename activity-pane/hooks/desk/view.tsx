@@ -9,6 +9,7 @@ import { issuesTab } from './issues-view'
 import { buildProject } from './model'
 import type { ProjectModel } from './model'
 import { prsTab } from './prs-view'
+import { runClassify, toggleGroup } from './subject-actions'
 import { refreshDesk } from './refresh'
 import { readData, readDesk, setDesk } from './state'
 import { clip } from './ui'
@@ -55,6 +56,18 @@ function tabBar($: EngineInterface, ctx: DeskContext) {
           <Text bold={tab.id === state.tab} color={tab.id === state.tab ? 'suggestion' : undefined}>{`${tab.label} ${tab.count}`}</Text>
         </Button>
       ))}
+      {state.tab !== 'agents' && (
+        <Box flexDirection="row" gap={2}>
+          {state.isClassifying ? (
+            <Text dimColor>classifying…</Text>
+          ) : (
+            <Button key="classify" plain hotkey="c" hover={hover('classify')} label="c Classify" onPress={() => runClassify($, ctx, false)} />
+          )}
+          {Object.keys(ctx.data.subjects).length > 0 && !state.isClassifying && <Button key="classify-all" plain hotkey="a" hover={hover('classify-all')} label="a all" onPress={() => runClassify($, ctx, true)} />}
+          <Button key="group-toggle" plain hotkey="u" hover={hover('group-toggle')} label={`u by ${state.groupBy === 'subject' ? 'status' : 'subject'}`} onPress={() => toggleGroup($, ctx)} />
+          {state.classifyError !== null && <Text color="error">{state.classifyError}</Text>}
+        </Box>
+      )}
     </Box>
   )
 }

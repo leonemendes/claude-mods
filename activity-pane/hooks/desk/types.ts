@@ -53,6 +53,7 @@ export type DeskData = {
   details: Record<string, IssueDetail | null>
   me: { login: string | null; email: string | null }
   map: string | null
+  subjects: Record<string, string>
   at: number | null
   isLoading: boolean
 }
@@ -65,4 +66,7 @@ export type DeskUi = {
   repo: number
   isBacklogOpen: boolean
   logs: Record<string, string>
+  groupBy: 'status' | 'subject'
+  isClassifying: boolean
+  classifyError: string | null
 }

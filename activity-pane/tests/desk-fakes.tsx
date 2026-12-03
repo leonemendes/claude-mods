@@ -26,7 +26,7 @@ export type Fakes = {
   files: Record<string, string>
   run: (argv: string[], cwd?: string) => Partial<Ran> | undefined
   mcp?: (server: string, tool: string, args: any) => unknown
-  ran: { argv: string[]; cwd?: string }[]
+  ran: { argv: string[]; cwd?: string; stdin?: string }[]
   copied: string[]
   submitted: any[]
   opened: any[]
@@ -46,8 +46,9 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
   on('ui.panes', () => ({ value: [] }))
   on('ui.toast', () => ({ value: undefined }))
   on('clock.every', () => ({ value: undefined }))
-  on('store.get', () => ({ value: null }))
-  on('store.set', () => ({ value: undefined }))
+  const store: Record<string, unknown> = {}
+  on('store.get', (_: unknown, e: any) => ({ value: store[e.key] ?? null }))
+  on('store.set', (_: unknown, e: any) => ((store[e.key] = e.value), { value: undefined }))
   on('env.get', (_: unknown, e: any) => ({ value: e.name === 'HOME' ? '/home/u' : undefined }))
   on('fs.read', (_: unknown, e: any) => {
     if (e.path in f.files) return { value: f.files[e.path] }
@@ -64,7 +65,7 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
   on('prompt.submit', (_: unknown, e: any) => (f.submitted.push({ text: e.text, asUser: e.asUser ?? e.origin?.asUser }), { text: e.text }))
   on('process.run', (_: unknown, e: any) => {
     const cwd = e.init?.cwd ?? e.cwd
-    f.ran.push({ argv: e.argv, cwd })
+    f.ran.push({ argv: e.argv, cwd, stdin: e.init?.stdin })
     const out = f.run(e.argv, cwd)
     return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...out } }
   })

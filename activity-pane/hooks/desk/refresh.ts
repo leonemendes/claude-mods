@@ -7,6 +7,7 @@ import { ghLogin, listMergedPrs, listOpenPrs } from './github'
 import { getIssue, listIssues, whoEmail } from './linear'
 import { buildProject } from './model'
 import { readData, setData, setNeeds } from './state'
+import { storedSubjects } from './subject'
 import type { DeskProject, IssuesResult, RepoData } from './types'
 
 export const REFRESH_MS = 2 * 60_000
@@ -49,7 +50,8 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
       }
     }
     const map = await mapUrl($)
-    await setData($, data => ({ ...data, config, repos, issues, map, me: { login, email }, at: Date.now() }))
+    const subjects = await storedSubjects($)
+    await setData($, data => ({ ...data, config, repos, issues, map, subjects, me: { login, email }, at: Date.now() }))
     if ('config' in config) {
       const data = await readData($)
       const agents = await currentAgents($, data, false)

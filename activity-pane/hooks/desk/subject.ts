@@ -1,0 +1,55 @@
+import type { EngineInterface } from 'claude-code'
+
+import { homeDir } from './config'
+
+export const CLASSIFY_PROMPT =
+  'Group these work items by subject. Use 3 to 8 short subject names (1 to 3 words), shared across issues and PRs. Answer with only a JSON object mapping each id to its subject.'
+
+const STORE_KEY = 'desk-subjects'
+const TIMEOUT_MS = 120_000
+const LEADING_TAG = /^\s*\[([^\]]+)\]\s*/
+
+export type Item = { id: string; title: string; labels: string[] }
+
+export const classifyArgv = (): string[] => ['claude', '-p', '--model', 'haiku', '--output-format', 'text', CLASSIFY_PROMPT]
+
+export const stripTag = (title: string): string => title.replace(LEADING_TAG, '')
+
+export function parseSubjects(stdout: string): Record<string, string> {
+  const start = stdout.indexOf('{')
+  const end = stdout.lastIndexOf('}')
+  if (start < 0 || end < start) return {}
+  try {
+    const raw = JSON.parse(stdout.slice(start, end + 1)) as Record<string, unknown>
+
+    return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''))
+  } catch {
+    return {}
+  }
+}
+
+export function subjectOf(id: string, title: string, stored: Record<string, string>): string {
+  return stored[id] ?? LEADING_TAG.exec(title)?.[1] ?? 'Other'
+}
+
+const line = (item: Item): string => [item.id, item.title, item.labels.join(',')].map(part => part.replace(/[\t\r\n]+/g, ' ')).join('\t')
+
+export async function storedSubjects($: EngineInterface): Promise<Record<string, string>> {
+  const saved = await $.store.get(STORE_KEY).catch(() => null)
+
+  return saved !== null && typeof saved === 'object' ? (saved as Record<string, string>) : {}
+}
+
+export async function classifyItems($: EngineInterface, items: Item[], stored: Record<string, string>, isForced: boolean): Promise<Record<string, string>> {
+  const todo = isForced ? items : items.filter(one => stored[one.id] === undefined)
+  if (todo.length === 0) return stored
+  const ran = await $.process.run(classifyArgv(), { cwd: await homeDir($), stdin: todo.map(line).join('\n'), timeoutMs: TIMEOUT_MS })
+  const found = parseSubjects(ran.stdout)
+  if (ran.exitCode !== 0 || Object.keys(found).length === 0) {
+    throw new Error((ran.stderr || ran.stdout).trim().split('\n')[0] || `exit ${ran.exitCode}`)
+  }
+  const merged = { ...stored, ...found }
+  await $.store.set(STORE_KEY, merged).catch(() => undefined)
+
+  return merged
+}

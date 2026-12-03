@@ -3,8 +3,8 @@ import type { EngineInterface } from 'claude-code'
 
 import type { DeskData, DeskUi } from './types'
 
-const ui: DeskUi = { project: null, tab: 'issues', selected: null, confirm: null, repo: 0, isBacklogOpen: false, logs: {} }
-const data: DeskData = { config: null, repos: {}, issues: {}, details: {}, me: { login: null, email: null }, map: null, at: null, isLoading: false }
+const ui: DeskUi = { project: null, tab: 'issues', selected: null, confirm: null, repo: 0, isBacklogOpen: false, logs: {}, groupBy: 'status', isClassifying: false, classifyError: null }
+const data: DeskData = { config: null, repos: {}, issues: {}, details: {}, me: { login: null, email: null }, map: null, subjects: {}, at: null, isLoading: false }
 
 const desk = atom({ plugin: 'activity-pane', key: 'desk' } as const, ui)
 const deskData = atom({ plugin: 'activity-pane', key: 'deskData' } as const, data)

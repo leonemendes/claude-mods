@@ -7,6 +7,7 @@ import { actView } from './act-view'
 import { agentBox, primaryAgent } from './agents-view'
 import { prKey, prRow } from './prs-view'
 import { loadDetail } from './refresh'
+import { stripTag, subjectOf } from './subject'
 import { setDesk } from './state'
 import { clip } from './ui'
 import type { DeskContext } from './ui'
@@ -15,6 +16,7 @@ import type { Row } from './model'
 
 const TITLES: Record<Group, string> = { needs: 'Needs you', progress: 'In progress', todo: 'To do', backlog: 'Backlog' }
 const ORDER: Group[] = ['needs', 'progress', 'todo', 'backlog']
+const TONE: Record<Group, string | undefined> = { needs: 'warning', progress: 'success', todo: undefined, backlog: undefined }
 
 function who(ctx: DeskContext, assignee: string | null): string {
   const email = ctx.data.me.email
@@ -32,8 +34,8 @@ function issueRow($: EngineInterface, ctx: DeskContext, row: Row) {
   return (
     <Box flexDirection="column">
       <Button key={`issue:${issue.key}`} plain hover={hover(`issue:${issue.key}`)} onPress={() => openIssue($, issue.key)}>
-        <Text bold>{`${issue.key} `}</Text>
-        <Text>{clip(issue.title, Math.max(10, ctx.width - 50))}</Text>
+        <Text bold color={TONE[row.group]}>{`${issue.key} `}</Text>
+        <Text>{clip(ctx.state.groupBy === 'subject' ? stripTag(issue.title) : issue.title, Math.max(10, ctx.width - 50))}</Text>
         {issue.priority === 1 ? <Text color="error"> P1</Text> : issue.labels[0] !== undefined && <Text dimColor>{` ${issue.labels[0]}`}</Text>}
         {other !== '' && <Text dimColor>{` ${other}`}</Text>}
         {pr !== undefined && <Text color="suggestion">{` #${pr.number}`}</Text>}
@@ -96,6 +98,26 @@ export function issuesTab($: EngineInterface, ctx: DeskContext) {
   const notice = model.issuesError !== null && (
     <Text color="warning">{`connect Linear in claude.ai${model.issueCount > 0 ? ' (showing cached issues)' : ''}`}</Text>
   )
+
+  if (state.groupBy === 'subject') {
+    const bySubject = new Map<string, Row[]>()
+    for (const row of rows) {
+      const subject = subjectOf(row.issue.key, row.issue.title, ctx.data.subjects)
+      bySubject.set(subject, [...(bySubject.get(subject) ?? []), row])
+    }
+
+    return (
+      <Box flexDirection="column">
+        {notice}
+        {[...bySubject].sort((a, b) => b[1].length - a[1].length).map(([subject, list]) => (
+          <Box flexDirection="column" marginBottom={1}>
+            <Text bold>{`${subject} · ${list.length}`}</Text>
+            {list.map(row => issueRow($, ctx, row))}
+          </Box>
+        ))}
+      </Box>
+    )
+  }
 
   return (
     <Box flexDirection="column">

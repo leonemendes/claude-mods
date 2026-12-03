@@ -8,6 +8,7 @@ import { linkPr } from './classify'
 import { prFilesUrl, prGraphiteUrl, prUrl } from './github'
 import { pressApprove, reviewPr, syncMap } from './pr-actions'
 import { setDesk } from './state'
+import { stripTag, subjectOf } from './subject'
 import { clip } from './ui'
 import type { DeskContext } from './ui'
 import type { ArchState, DeskPr } from './types'
@@ -35,7 +36,7 @@ export function prRow($: EngineInterface, ctx: DeskContext, pr: DeskPr, onPress:
       {arch !== undefined && <Text color={ARCH[arch].color}>{`${ARCH[arch].mark} `}</Text>}
       <Text>{`#${pr.number} `}</Text>
       <Text dimColor>{`${pr.repo.split('/')[1]} · `}</Text>
-      <Text>{clip(pr.title, Math.max(10, ctx.width - 40))}</Text>
+      <Text>{clip(ctx.state.groupBy === 'subject' ? stripTag(pr.title) : pr.title, Math.max(10, ctx.width - 40))}</Text>
       {pr.isDraft && <Text dimColor> draft</Text>}
       {pr.review === 'changes' && <Text color="error"> changes requested</Text>}
       {pr.review === 'approved' && <Text color="success"> approved</Text>}
@@ -115,10 +116,18 @@ export function prsTab($: EngineInterface, ctx: DeskContext) {
   const pulls = openPrs(ctx)
   const chosen = [...pulls, ...mergedPrs(ctx).map(one => one.pr)].find(one => `pr:${prKey(one)}` === state.selected)
   if (chosen) return detail($, ctx, chosen)
-  const groups = [
-    { title: 'Needs your review', rows: pulls.filter(one => one.asksMe) },
-    { title: 'Yours', rows: pulls.filter(one => one.mine && !one.asksMe) },
-  ]
+  const bySubject = new Map<string, DeskPr[]>()
+  for (const pr of pulls) {
+    const subject = subjectOf(`pr:${prKey(pr)}`, pr.title, ctx.data.subjects)
+    bySubject.set(subject, [...(bySubject.get(subject) ?? []), pr])
+  }
+  const groups =
+    state.groupBy === 'subject'
+      ? [...bySubject].sort((a, b) => b[1].length - a[1].length).map(([title, rows]) => ({ title, rows }))
+      : [
+          { title: 'Needs your review', rows: pulls.filter(one => one.asksMe) },
+          { title: 'Yours', rows: pulls.filter(one => one.mine && !one.asksMe) },
+        ]
   const merged = mergedGroup($, ctx)
   if (groups.every(one => one.rows.length === 0) && merged === null) return <Text dimColor>No watched PRs.</Text>
 
