@@ -11,6 +11,7 @@ test('parseConfig reports invalid JSON, expands ~ and defaults launch to nothing
   expect(parsed.config.projects[0].repos[0]).toEqual({ slug: 'acme/app', path: '/home/u/code/app' })
   expect(parsed.config.projects.map((one: any) => one.name)).toEqual(['App', 'Docs'])
   expect((parseConfig('{"projects": []}') as any).config.launch).toEqual([])
+  expect((parseConfig('{"projects": [], "launch": ["--plugin-dir", "~/mods/a"]}', '/home/u') as any).config.launch).toEqual(['--plugin-dir', '/home/u/mods/a'])
 })
 
 test('the desk uses two columns from 80 body columns and drills down below', () => {

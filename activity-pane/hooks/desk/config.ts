@@ -31,7 +31,7 @@ export function parseConfig(text: string, home = ''): ConfigResult {
     return [{ name: one.name, repos, linear: strings(one.linear) }]
   })
 
-  return { config: { projects: parsed, launch: strings((raw as { launch?: unknown }).launch) } }
+  return { config: { projects: parsed, launch: strings((raw as { launch?: unknown }).launch).map(arg => expandHome(arg, home)) } }
 }
 
 export async function homeDir($: EngineInterface): Promise<string> {
