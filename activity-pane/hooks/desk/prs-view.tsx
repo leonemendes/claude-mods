@@ -17,13 +17,13 @@ export function openPrs(ctx: DeskContext): DeskPr[] {
   return ctx.project.repos.flatMap(repo => ctx.data.repos[repo.slug]?.open ?? [])
 }
 
-function prRow($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
+export function prRow($: EngineInterface, ctx: DeskContext, pr: DeskPr, onPress: () => unknown) {
   const { ui } = ctx
   const { Box, Button, Text } = ui
   const check = CHECK[pr.checks]
 
   return (
-    <Button key={`pr:${prKey(pr)}`} plain hover={hover(`pr:${prKey(pr)}`)} onPress={() => setDesk($, { selected: `pr:${prKey(pr)}`, confirm: null })}>
+    <Button key={`pr:${prKey(pr)}`} plain hover={hover(`pr:${prKey(pr)}`)} onPress={onPress}>
       <Text>{`#${pr.number} `}</Text>
       <Text dimColor>{`${pr.repo.split('/')[1]} · `}</Text>
       <Text>{clip(pr.title, Math.max(10, ctx.width - 40))}</Text>
@@ -72,7 +72,7 @@ export function prsTab($: EngineInterface, ctx: DeskContext) {
         group.rows.length === 0 ? null : (
           <Box flexDirection="column" marginBottom={1}>
             <Text bold>{`${group.title} · ${group.rows.length}`}</Text>
-            {group.rows.map(one => prRow($, ctx, one))}
+            {group.rows.map(one => prRow($, ctx, one, () => setDesk($, { selected: `pr:${prKey(one)}`, confirm: null })))}
           </Box>
         ),
       )}

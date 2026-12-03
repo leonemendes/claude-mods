@@ -2,14 +2,16 @@ import type { EngineInterface } from 'claude-code'
 
 import { loadConfig } from './config'
 import { ghLogin, listOpenPrs } from './github'
-import { readData, setData } from './state'
-import type { DeskProject, RepoData } from './types'
+import { getIssue, listIssues, whoEmail } from './linear'
+import { buildProject } from './model'
+import { readData, setData, setNeeds } from './state'
+import type { DeskProject, IssuesResult, RepoData } from './types'
 
 export const REFRESH_MS = 2 * 60_000
 
 const EMPTY: RepoData = { open: [], merged: [], arch: null, main: null, error: null }
 
-async function loadProject($: EngineInterface, project: DeskProject, login: string | null): Promise<Record<string, RepoData>> {
+async function loadRepos($: EngineInterface, project: DeskProject, login: string | null): Promise<Record<string, RepoData>> {
   const repos: Record<string, RepoData> = {}
   for (const repo of project.repos) {
     const open = await listOpenPrs($, repo.slug, login)
@@ -25,14 +27,32 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
   try {
     const config = await loadConfig($)
     let repos: Record<string, RepoData> = {}
-    const login = 'config' in config && config.config.projects.some(one => one.repos.length > 0) ? await ghLogin($) : null
+    const issues: Record<string, IssuesResult> = {}
+    let login: string | null = null
+    let email: string | null = null
     if ('config' in config) {
-      for (const project of config.config.projects) {
-        repos = { ...repos, ...(await loadProject($, project, login)) }
+      const { projects } = config.config
+      login = projects.some(one => one.repos.length > 0) ? await ghLogin($) : null
+      email = projects.some(one => one.linear.length > 0) ? await whoEmail($) : null
+      for (const project of projects) {
+        repos = { ...repos, ...(await loadRepos($, project, login)) }
+        for (const name of project.linear) {
+          issues[name] = await listIssues($, name)
+        }
       }
     }
-    await setData($, data => ({ ...data, config, repos, me: { ...data.me, login }, at: Date.now() }))
+    await setData($, data => ({ ...data, config, repos, issues, me: { login, email }, at: Date.now() }))
+    if ('config' in config) {
+      const data = await readData($)
+      await setNeeds($, config.config.projects.reduce((sum, project) => sum + buildProject(project, data, []).needs, 0))
+    }
   } finally {
     await setData($, data => ({ ...data, isLoading: false }))
   }
+}
+
+export async function loadDetail($: EngineInterface, key: string): Promise<void> {
+  if ((await readData($)).details[key]) return
+  const detail = await getIssue($, key)
+  await setData($, data => ({ ...data, details: { ...data.details, [key]: detail } }))
 }

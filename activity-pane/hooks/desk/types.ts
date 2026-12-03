@@ -37,7 +37,7 @@ export type DeskIssue = {
 }
 
 export type IssueDetail = { description: string; comments: number }
-export type IssuesResult = { issues: DeskIssue[] } | { error: string }
+export type IssuesResult = { issues?: DeskIssue[]; error?: string }
 
 export type Group = 'needs' | 'progress' | 'todo' | 'backlog'
 export type ArchState = 'unsynced' | 'changed' | 'none' | 'model'

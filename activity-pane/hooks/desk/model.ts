@@ -1,0 +1,41 @@
+import { classify, linkPr } from './classify'
+import type { DeskData, DeskIssue, DeskPr, DeskProject, Group, LinkedAgent } from './types'
+
+export type Row = { issue: DeskIssue; group: Group; agents: LinkedAgent[]; prs: DeskPr[] }
+export type ProjectModel = {
+  groups: Record<Group, Row[]>
+  issueCount: number
+  openPrs: DeskPr[]
+  review: DeskPr[]
+  loose: DeskPr[]
+  needs: number
+  issuesError: string | null
+}
+
+const rank = (issue: DeskIssue) => (issue.priority === 0 ? 9 : issue.priority)
+
+export function buildProject(project: DeskProject, data: DeskData, agents: LinkedAgent[]): ProjectModel {
+  const seen = new Set<string>()
+  const issues: DeskIssue[] = []
+  let issuesError: string | null = null
+  for (const name of project.linear) {
+    const result = data.issues[name]
+    if (result?.error) issuesError = result.error
+    for (const one of result?.issues ?? []) {
+      if (!seen.has(one.key)) {
+        seen.add(one.key)
+        issues.push(one)
+      }
+    }
+  }
+  const openPrs = project.repos.flatMap(repo => data.repos[repo.slug]?.open ?? [])
+  const groups: Record<Group, Row[]> = { needs: [], progress: [], todo: [], backlog: [] }
+  for (const issue of issues.sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key))) {
+    const group = classify(issue, agents, openPrs)
+    groups[group].push({ issue, group, agents: agents.filter(one => one.issue === issue.key), prs: openPrs.filter(one => linkPr(one, issue)) })
+  }
+  const review = openPrs.filter(one => one.asksMe)
+  const loose = openPrs.filter(one => one.mine && (one.review === 'changes' || one.checks === 'fail') && !issues.some(issue => linkPr(one, issue)))
+
+  return { groups, issueCount: issues.length, openPrs, review, loose, needs: groups.needs.length + loose.length + review.length, issuesError }
+}

@@ -3,6 +3,9 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 import { hover, titled } from '../sessions'
 
 import { CONFIG_FILE, layoutFor } from './config'
+import { issuesTab } from './issues-view'
+import { buildProject } from './model'
+import type { ProjectModel } from './model'
 import { prsTab } from './prs-view'
 import { refreshDesk } from './refresh'
 import { readData, readDesk, setDesk } from './state'
@@ -10,37 +13,42 @@ import { clip } from './ui'
 import type { DeskContext, Ui } from './ui'
 import type { DeskProject } from './types'
 
-export const TABS = [
-  { id: 'issues', label: 'Issues', hotkey: 'i' },
-  { id: 'prs', label: 'PRs', hotkey: 'p' },
-  { id: 'agents', label: 'Agents', hotkey: 'g' },
-] as const
+const SIDE = 24
 
-
-function projectsColumn($: EngineInterface, ui: Ui, projects: DeskProject[], active: string | null, width: number) {
+function projectsColumn($: EngineInterface, ui: Ui, projects: DeskProject[], models: Record<string, ProjectModel>, active: string | null, width: number) {
   const { Box, Button, Text } = ui
 
   return (
     <Box flexDirection="column" width={width} flexShrink={0}>
       <Text dimColor>Projects</Text>
-      {projects.map(one => (
-        <Button key={`project:${one.name}`} plain hover={hover(`project:${one.name}`)} onPress={() => setDesk($, { project: one.name, selected: null, confirm: null })}>
-          <Text bold={one.name === active}>{clip(one.name, width - 2)}</Text>
-        </Button>
-      ))}
+      {projects.map(one => {
+        const needs = models[one.name]!.needs
+
+        return (
+          <Button key={`project:${one.name}`} plain hover={hover(`project:${one.name}`)} onPress={() => setDesk($, { project: one.name, selected: null, confirm: null })}>
+            <Text bold={one.name === active}>{clip(one.name, width - 6)}</Text>
+            {needs > 0 && <Text color="warning">{` ${needs} ●`}</Text>}
+          </Button>
+        )
+      })}
     </Box>
   )
 }
 
 function tabBar($: EngineInterface, ctx: DeskContext) {
-  const { ui, state } = ctx
+  const { ui, state, model } = ctx
   const { Box, Button, Text } = ui
+  const tabs = [
+    { id: 'issues', label: 'Issues', hotkey: 'i', count: model.issueCount },
+    { id: 'prs', label: 'PRs', hotkey: 'p', count: model.openPrs.length },
+    { id: 'agents', label: 'Agents', hotkey: 'g', count: ctx.agents.length },
+  ] as const
 
   return (
     <Box flexDirection="row" gap={2}>
-      {TABS.map(tab => (
+      {tabs.map(tab => (
         <Button key={`tab:${tab.id}`} plain hotkey={state.selected === null ? tab.hotkey : undefined} hover={hover(`tab:${tab.id}`)} onPress={() => setDesk($, { tab: tab.id, selected: null, confirm: null })}>
-          <Text bold={tab.id === state.tab} color={tab.id === state.tab ? 'suggestion' : undefined}>{tab.label}</Text>
+          <Text bold={tab.id === state.tab} color={tab.id === state.tab ? 'suggestion' : undefined}>{`${tab.label} ${tab.count}`}</Text>
         </Button>
       ))}
     </Box>
@@ -48,8 +56,8 @@ function tabBar($: EngineInterface, ctx: DeskContext) {
 }
 
 function content($: EngineInterface, ctx: DeskContext) {
-  const { ui } = ctx
-  const { Text } = ui
+  const { Text } = ctx.ui
+  if (ctx.state.tab === 'issues') return issuesTab($, ctx)
   if (ctx.state.tab === 'prs') return prsTab($, ctx)
 
   return <Text dimColor>Nothing here yet.</Text>
@@ -67,10 +75,11 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const { projects } = data.config.config
   if (projects.length === 0) return titled(ui, 'Issue Desk', width, <Text dimColor>{`No projects in ${CONFIG_FILE}.`}</Text>)
 
+  const agents: DeskContext['agents'] = []
+  const models = Object.fromEntries(projects.map(one => [one.name, buildProject(one, data, agents)]))
   const layout = layoutFor(width)
   const current = projects.find(one => one.name === state.project) ?? (layout === 'columns' ? projects[0]! : null)
-  const ctx = current && ({ e, ui, data, state, project: current, width } satisfies DeskContext)
-  const side = 22
+  const ctx = current && ({ e, ui, data, state, project: current, model: models[current.name]!, agents, width } satisfies DeskContext)
   const next = () => setDesk($, { project: projects[(projects.indexOf(current ?? projects[0]!) + 1) % projects.length]!.name, selected: null })
   const back = state.selected !== null || (layout === 'drill' && current !== null)
   const onBack = () => (state.selected !== null ? setDesk($, { selected: null, confirm: null }) : setDesk($, { project: null }))
@@ -92,11 +101,11 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const body =
     layout === 'columns' ? (
       <Box flexDirection="row" gap={2}>
-        {projectsColumn($, ui, projects, current!.name, side)}
+        {projectsColumn($, ui, projects, models, current!.name, SIDE)}
         {main}
       </Box>
     ) : (
-      main ?? projectsColumn($, ui, projects, null, width)
+      main ?? projectsColumn($, ui, projects, models, null, width)
     )
 
   return titled(ui, 'Issue Desk', width, body, data.at === null ? '' : 'refreshed')
