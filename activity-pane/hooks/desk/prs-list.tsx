@@ -47,7 +47,7 @@ export function prCard(ctx: DeskContext, pr: DeskPr, arch?: ArchState): Card {
   const lead: Seg[] = [...(arch === undefined ? [] : [{ text: `${ARCH[arch].mark} `, color: ARCH[arch].color }]), { text: `#${pr.number} `, color: tone, bold: true }]
   const title = `${pr.repo.split('/')[1]} · ${stripTag(pr.title)}`
 
-  return { id: `pr:${prKey(pr)}`, lead, title, meta, lines, hint: '⏎ open' }
+  return { id: `pr:${prKey(pr)}`, lead, title, meta, lines, hint: '⏎ review, approve, links' }
 }
 
 function mergedExtra($: EngineInterface, ctx: DeskContext): KeyDef[] {
@@ -93,7 +93,7 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
     <Box flexDirection="column">
       {all.map((one, i) => (
         <Box flexDirection="column">
-          {group(ctx, one.title, one.rows.length, one.color, i === 0)}
+          {group(ctx, one.title, one.title.startsWith("Merged") ? merged.length : one.rows.length, one.color, i === 0)}
           {one.title.startsWith('Merged') && known && <Text color={COLOR.dim}>{clip(ARCH_KEY, ctx.width)}</Text>}
           {one.rows.map(({ pr, arch }) => {
             const built = prCard(ctx, pr, arch)

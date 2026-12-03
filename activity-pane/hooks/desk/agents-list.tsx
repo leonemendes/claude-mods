@@ -45,7 +45,7 @@ function agentCard($: EngineInterface, ctx: DeskContext, agent: LinkedAgent): Ca
     title: agent.name,
     meta: [agent.state === 'blocked' ? { text: `${since} waiting`, color: COLOR.amber } : { text: since, color: COLOR.dim }],
     lines,
-    hint: `⏎ ${agent.issue === null ? 'attach' : 'open'}  t attach  l output  x stop`,
+    hint: agent.issue === null ? '⏎ attach  l output  x stop' : '⏎ open  t attach  l output  x stop',
     trail,
     trailWidth: TRAIL,
   }

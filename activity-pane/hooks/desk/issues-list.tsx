@@ -32,7 +32,7 @@ function issueMeta(ctx: DeskContext, row: Row): Seg[] {
   if (working) return [{ text: `● working ${age(working.activeAt ?? working.startedAt, ctx.now)}`, color: COLOR.green }]
   if (pr) return [{ text: `${other === '' ? '' : `${other} · `}#${pr.number}`, color: COLOR.blue }]
   if (other !== '') return [{ text: other, color: COLOR.dim }]
-  if (issue.assignee !== null) return [{ text: 'you', color: COLOR.dim }]
+  if (issue.assignee !== null && issue.assignee === ctx.data.me.email) return [{ text: 'you', color: COLOR.dim }]
   if (issue.priority >= 1 && issue.priority <= 4) return [{ text: `P${issue.priority}`, color: issue.priority === 1 ? COLOR.red : COLOR.dim }]
 
   return type === undefined ? [] : [{ text: type, color: COLOR.dim }]

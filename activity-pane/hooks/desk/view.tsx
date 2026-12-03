@@ -167,7 +167,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
       project: current,
       model: models[current.name]!,
       agents,
-      unlinked: agents.filter(one => one.issue === null),
+      unlinked: agents.filter(one => one.issue === null && current.repos.some(repo => (one.cwd ?? '').startsWith(repo.path))),
       launch: data.config.config.launch,
       pendingStop: await readPendingStop($),
       isRepoFound,

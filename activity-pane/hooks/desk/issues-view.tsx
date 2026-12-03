@@ -14,7 +14,7 @@ import type { Row } from './model'
 export function who(ctx: DeskContext, assignee: string | null): string {
   const email = ctx.data.me.email
 
-  return assignee === null || email === null || assignee === email ? '' : assignee.split('@')[0]!.split(' ')[0]!
+  return assignee === null || (email !== null && assignee === email) ? '' : assignee.split('@')[0]!.split(' ')[0]!
 }
 
 export async function openIssue($: EngineInterface, key: string): Promise<void> {

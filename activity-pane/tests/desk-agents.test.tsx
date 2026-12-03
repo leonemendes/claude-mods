@@ -11,7 +11,8 @@ const REPO = '/home/u/code/app'
 const agentsJson = (extra: unknown[] = []) =>
   JSON.stringify([
     { id: 'aaaaaaaa', sessionId: 'zz', name: 'code · ACME-12', state: 'blocked', startedAt: Date.now() - 240_000, cwd: `${REPO}/.claude/worktrees/acme-12-fix` },
-    { id: 'bbbbbbbb', sessionId: 'yy', name: 'review · PR 9', state: 'working', startedAt: Date.now() - 60_000, cwd: '/tmp/elsewhere' },
+    { id: 'bbbbbbbb', sessionId: 'yy', name: 'review · PR 9', state: 'working', startedAt: Date.now() - 60_000, cwd: `${REPO}/.claude/worktrees/review-9` },
+    { id: 'cccccccc', sessionId: 'xx', name: 'code · other work', state: 'working', startedAt: Date.now() - 60_000, cwd: '/tmp/elsewhere' },
     ...extra,
   ])
 
@@ -97,6 +98,7 @@ test('a waiting agent shows its question under the issue and on the Agents tab, 
   expect(await hasText(ui, /"Keep the first library or move to the second\?"/)).toBe(true)
   expect(await hasText(ui, /Not linked to an issue · 1/)).toBe(true)
   expect(await keys(ui)).toContain('agent:bbbbbbbb')
+  expect(await keys(ui)).not.toContain('agent:cccccccc')
   await ui.press({ key: 'tab:issues' })
   await ui.press({ key: 'issue:ACME-12' })
   await ui.press({ key: 'ask' })
