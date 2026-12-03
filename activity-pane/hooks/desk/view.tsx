@@ -1,6 +1,7 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { openUrl } from '../prs'
+import { initMap } from './pr-actions'
 import { hover, readPendingStop, titled } from '../sessions'
 
 import { agentsTab } from './agents-list'
@@ -64,18 +65,21 @@ function columnFooter($: EngineInterface, ctx: DeskContext) {
 
   return (
     <Box flexDirection="column">
-      <Text color={COLOR.dim}>Architecture</Text>
+      <Text color={COLOR.dim}>Architecture maps</Text>
       {ctx.project.repos.map(repo => {
         const name = repo.slug.split('/')[1] ?? repo.slug
         const map = ctx.data.map
-        if (ctx.data.repos[repo.slug]?.arch === null || map === null) {
+        if (ctx.data.repos[repo.slug]?.arch === null) {
           return (
             <Box flexDirection="column">
               <Text color={COLOR.dim}>{clip(name, SIDE)}</Text>
-              <Text color={COLOR.dim}>  no map</Text>
+              <Button key={`init:${repo.slug}`} plain hover={hover(`init:${repo.slug}`)} onPress={() => initMap($, ctx.launch, repo.slug, repo.path)}>
+                <Text color={COLOR.blue}>{clip('  + create map', SIDE)}</Text>
+              </Button>
             </Box>
           )
         }
+        if (map === null) return <Text color={COLOR.dim}>{clip(name, SIDE)}</Text>
 
         return (
           <Button key={`map:${repo.slug}`} plain hover={hover(`map:${repo.slug}`)} onPress={() => openUrl($, map)}>

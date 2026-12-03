@@ -106,6 +106,7 @@ function launchArgv(launch: string[], name: string, prompt: string): string[] {
 }
 
 export const syncArgv = (launch: string[], repoName: string): string[] => launchArgv(launch, `arch · ${repoName} sync`, '/h-architecture sync, then publish')
+export const initArgv = (launch: string[], repoName: string): string[] => launchArgv(launch, `arch · ${repoName} init`, '/h-architecture init, then publish')
 
 export const reviewName = (pr: DeskPr): string => `review · ${pr.repo.split('/')[1] ?? pr.repo}#${pr.number}`
 

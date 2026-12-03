@@ -6,7 +6,7 @@ import { reviewName } from './architecture'
 import { card, cursorId, group } from './card'
 import type { Card, Entry, KeyDef, Tab } from './card'
 import { linkPr } from './classify'
-import { detail, findings, mergedPrs, prKey } from './prs-view'
+import { detail, findings, mergedPrs, prActions, prKey } from './prs-view'
 import { syncMap } from './pr-actions'
 import { setDesk } from './state'
 import { stripTag, subjectOf } from './subject'
@@ -96,7 +96,8 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
           {group(ctx, one.title, one.title.startsWith("Merged") ? merged.length : one.rows.length, one.color, i === 0)}
           {one.title.startsWith('Merged') && known && <Text color={COLOR.dim}>{clip(ARCH_KEY, ctx.width)}</Text>}
           {one.rows.map(({ pr, arch }) => {
-            const built = prCard(ctx, pr, arch)
+            const actions = prActions($, ctx, pr)
+            const built = { ...prCard(ctx, pr, arch), actions: arch === undefined ? actions : actions.filter(one => one.id !== 'review' && one.id !== 'approve') }
 
             return card(ctx, built, built.id === current, () => (built.id === current ? open(pr)() : setDesk($, { cursor: built.id })))
           })}

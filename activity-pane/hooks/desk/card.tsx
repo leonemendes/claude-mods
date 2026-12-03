@@ -7,7 +7,8 @@ import { COLOR, clip, clipSegs, padLeft, segLength } from './ui'
 import type { DeskContext, Seg } from './ui'
 
 export type Entry = { id: string; open: () => unknown }
-export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; hint?: string; trail?: unknown; trailWidth?: number }
+export type Action = { id: string; label: string; color?: string; onPress: () => unknown }
+export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; hint?: string; actions?: Action[]; trail?: unknown; trailWidth?: number }
 export type KeyDef = { id: string; hotkey: string; label: string; onPress: () => unknown }
 
 export type Tab = { body: unknown; entries: Entry[]; extra?: KeyDef[] }
@@ -81,7 +82,17 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
       {one.lines.map(line => (
         <Text backgroundColor={COLOR.card}>{clipSegs(line, inner).map(part => seg(ctx, part, COLOR.card))}</Text>
       ))}
-      {one.hint !== undefined && <Text backgroundColor={COLOR.card} color={COLOR.dim}>{clip(one.hint, inner)}</Text>}
+      {one.actions !== undefined && one.actions.length > 0 ? (
+        <Box flexDirection="row" gap={2} flexWrap="wrap">
+          {one.actions.map(action => (
+            <Button key={`${one.id}:${action.id}`} plain hover={hover(`${one.id}:${action.id}`, 'suggestion')} onPress={action.onPress}>
+              <Text backgroundColor={COLOR.card} color={action.color ?? COLOR.blue}>{action.label}</Text>
+            </Button>
+          ))}
+        </Box>
+      ) : (
+        one.hint !== undefined && <Text backgroundColor={COLOR.card} color={COLOR.dim}>{clip(one.hint, inner)}</Text>
+      )}
     </Box>
   )
 }

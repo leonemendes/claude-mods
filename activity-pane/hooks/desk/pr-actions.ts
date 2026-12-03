@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { gh } from '../prs'
 
-import { approveArgs, reviewArgv, syncArgv } from './architecture'
+import { approveArgs, initArgv, reviewArgv, syncArgv } from './architecture'
 import { homeDir } from './config'
 import { readDesk, setDesk, withBusy } from './state'
 import type { DeskPr } from './types'
@@ -37,4 +37,8 @@ export function pressApprove($: EngineInterface, pr: DeskPr) {
 
 export function syncMap($: EngineInterface, launch: string[], slug: string, main: string) {
   return withBusy($, 'sync', async () => run($, syncArgv(launch, slug.split('/')[1] ?? slug), main, `Started arch · ${slug} sync`))
+}
+
+export function initMap($: EngineInterface, launch: string[], slug: string, path: string) {
+  return withBusy($, 'init', async () => run($, initArgv(launch, slug.split('/')[1] ?? slug), path, `Started arch · ${slug} init`))
 }

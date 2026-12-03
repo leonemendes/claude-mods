@@ -8,8 +8,9 @@ import { linkPr } from './classify'
 import { reviewName } from './architecture'
 import { prFilesUrl, prGraphiteUrl, prUrl } from './github'
 import { pressApprove, reviewPr } from './pr-actions'
-import { CHECK, clip } from './ui'
+import { CHECK, COLOR, clip } from './ui'
 import type { DeskContext } from './ui'
+import type { Action } from './card'
 import type { ArchState, DeskPr } from './types'
 
 const MERGED_MAX = 8
@@ -64,5 +65,17 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
       </Box>
     </Box>
   )
+}
+
+export function prActions($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action[] {
+  const isConfirming = ctx.state.confirm === `approve:${prKey(pr)}`
+
+  return [
+    { id: 'review', label: 'review with Claude', onPress: () => reviewPr($, ctx.launch, pr) },
+    { id: 'approve', label: isConfirming ? 'approve? click again' : 'approve', color: isConfirming ? 'warning' : COLOR.green, onPress: () => pressApprove($, pr) },
+    { id: 'github', label: 'GitHub ↗', onPress: () => openUrl($, prUrl(pr)) },
+    { id: 'files', label: 'Files ↗', onPress: () => openUrl($, prFilesUrl(pr)) },
+    { id: 'graphite', label: 'Graphite ↗', onPress: () => openUrl($, prGraphiteUrl(pr)) },
+  ]
 }
 

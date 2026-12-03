@@ -26,11 +26,29 @@ function prFakes(on: any, isMapped = true) {
 
 const started = (f: ReturnType<typeof fakes>) => f.ran.filter(one => one.argv[0] === 'claude')
 
-test('without an architecture folder the project shows no map', async ($, on) => {
+test('without an architecture folder the project offers to create the map, and a press starts one init', async ($, on) => {
   const f = prFakes(on, false)
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'tab:prs' })
-  expect(await hasText(ui, /no map/)).toBe(true)
+  expect(await hasText(ui, /Architecture maps/)).toBe(true)
+  expect(await hasText(ui, /\+ create map/)).toBe(true)
+  await ui.press({ key: 'init:acme/app' })
+  expect(started(f).map(one => one.argv)).toEqual([['claude', '--bg', '-n', 'arch · app init', '--model', 'sonnet', '/h-architecture init, then publish']])
+  expect(started(f)[0]!.cwd).toBe(REPO)
+  await ui.unmount()
+})
+
+test('the cursor PR card has clickable review, approve and link buttons', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  const all = await keys(ui)
+  const card = all.find(one => one.endsWith(':review'))
+  expect(card).toBeDefined()
+  expect(all).toContain(card!.replace(/:review$/, ':approve'))
+  expect(all).toContain(card!.replace(/:review$/, ':github'))
+  await ui.press({ key: card! })
+  expect(started(f).at(-1)!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'review · app#12'])
   await ui.unmount()
 })
 

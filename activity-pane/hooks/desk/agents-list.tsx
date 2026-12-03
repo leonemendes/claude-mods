@@ -83,7 +83,14 @@ export function agentsTab($: EngineInterface, ctx: DeskContext): Tab {
         <Box flexDirection="column">
           {group(ctx, one.title, one.rows.length, one.color, i === 0)}
           {one.rows.map(row => {
-            const built = agentCard($, ctx, row)
+            const built = {
+              ...agentCard($, ctx, row),
+              actions: [
+                { id: 'attach', label: 'attach', color: COLOR.amber, onPress: () => copyAttach($, row.id, ctx.e.surface) },
+                { id: 'logs', label: 'last output', onPress: () => showLogs($, ctx, row) },
+                { id: 'stop', label: ctx.pendingStop === row.id ? 'stop? click again' : 'stop', color: COLOR.red, onPress: () => pressStop($, row) },
+              ],
+            }
 
             return card(ctx, built, built.id === current, () => (built.id === current ? openLinked($, row, ctx) : setDesk($, { cursor: built.id })))
           })}
