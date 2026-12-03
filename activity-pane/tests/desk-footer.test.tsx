@@ -16,9 +16,18 @@ test('with items that need me the footer shows desk N after PRs, and pressing it
   f.run = ghFake(others, others)
   const ui = await footer($)
   const buttons = await ui.findAll({ type: 'Button' })
-  expect(buttons.map((one: any) => one.text)).toEqual(['Files ›', 'PRs ›', 'desk 2 ●'])
+  expect(buttons.map((one: any) => one.text)).toEqual(['Files ›', 'PRs ›', 'desk 2 ●'.padEnd('desk 99 ●'.length)])
   await ui.press({ key: 'open-desk' })
   expect(f.opened.at(-1)).toMatchObject({ id: 'desk' })
+  await ui.unmount()
+})
+
+test('a count above 99 is capped so the desk slot never grows', async ($, on) => {
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
+  const many = Array.from({ length: 120 }, (_, i) => prJson(100 + i, { author: { login: 'kim' } }))
+  f.run = ghFake(many, many)
+  const ui = await footer($)
+  expect((await ui.findAll({ type: 'Button' })).map((one: any) => one.text)).toContain('desk 99 ●')
   await ui.unmount()
 })
 

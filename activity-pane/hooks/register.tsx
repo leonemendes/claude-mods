@@ -255,6 +255,8 @@ const SHORTCUT_HINT = /^\([^)]*\)\s*(·\s*)?/
 const PR_PILL = /\s*·\s*PR #\d+/
 
 const FOOTER_GAP = 2
+const DESK_MAX = 99
+const DESK_SLOT = `desk ${DESK_MAX} ●`.length
 
 type Labels = { files: string; pulls: string; desk: string }
 
@@ -263,10 +265,10 @@ async function footerLabels($: EngineInterface): Promise<Labels> {
   const pulls = (await read($, prs)).length
   const needs = await readNeeds($)
 
-  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: needs > 0 ? `desk ${needs} ●` : '' }
+  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: needs > 0 ? `desk ${Math.min(needs, DESK_MAX)} ●`.padEnd(DESK_SLOT) : ' '.repeat(DESK_SLOT) }
 }
 
-const footerWidth = (labels: Labels) => labels.files.length + FOOTER_GAP + labels.pulls.length + (labels.desk === '' ? 0 : FOOTER_GAP + labels.desk.length)
+const footerWidth = (labels: Labels) => labels.files.length + FOOTER_GAP + labels.pulls.length + FOOTER_GAP + DESK_SLOT
 
 async function isPaneShown($: EngineInterface, id: string = PANE): Promise<boolean> {
   return (await $.ui.panes().catch(() => [])).some(one => one.id === id && one.isShown)
@@ -566,7 +568,9 @@ export const register: Register = on => {
       <Box flexDirection="row" gap={FOOTER_GAP}>
         <Button key="open-files" plain hover={hover('open-files')} label={labels.files} onPress={() => togglePane($)} />
         <Button key="open-prs" plain hover={hover('open-prs')} label={labels.pulls} onPress={() => togglePane($, PR_PANE)} />
-        {labels.desk !== '' && (
+        {labels.desk.trim() === '' ? (
+          <Text>{labels.desk}</Text>
+        ) : (
           <Button key="open-desk" plain hover={hover('open-desk', 'warning')} onPress={() => togglePane($, DESK_PANE)}>
             <Text color="warning">{labels.desk}</Text>
           </Button>
