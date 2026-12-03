@@ -27,13 +27,13 @@ function projectsColumn($: EngineInterface, ctx: { ui: Ui; data: DeskData; state
   const { Box, Button, Text } = ctx.ui
 
   return (
-    <Box flexDirection="column" width={width} flexShrink={0}>
+    <Box flexDirection="column" width={width} flexShrink={0} paddingLeft={1}>
       <Text color={COLOR.dim}>Projects</Text>
       {projects.map(one => {
         const model = models[one.name]!
         const isActive = one.name === active
         const count = model.needs > 0 ? `${model.needs} ●` : String(model.issueCount)
-        const room = Math.max(1, width - 2 - count.length - 1)
+        const room = Math.max(1, width - 3 - count.length - 1)
         const background = isActive ? COLOR.selected : undefined
 
         return (
@@ -97,7 +97,10 @@ function tabBar($: EngineInterface, ctx: DeskContext) {
     <Box flexDirection="row" gap={2}>
       {TABS.map(id => (
         <Button key={`tab:${id}`} plain hover={hover(`tab:${id}`)} onPress={() => setDesk($, { tab: id, selected: null, cursor: null, confirm: null })}>
-          <Text bold={id === state.tab} color={id === state.tab ? COLOR.blue : COLOR.dim}>{`${names[id]} ${counts[id]}`}</Text>
+          <Text bold={id === state.tab} color={id === state.tab ? COLOR.blue : COLOR.dim}>
+            {`${names[id]} ${counts[id]}`}
+            {id === 'prs' && model.review.length > 0 && <Text color={COLOR.amber}>{' ●'}</Text>}
+          </Text>
         </Button>
       ))}
       <Box flexGrow={1} />
@@ -123,8 +126,8 @@ function subjectKeys($: EngineInterface, ctx: DeskContext): KeyDef[] {
 
   return [
     { id: 'classify', hotkey: 'c', label: 'classify', onPress: () => runClassify($, ctx, false) },
-    ...(Object.keys(ctx.data.subjects).length > 0 ? [{ id: 'classify-all', hotkey: 'a', label: 'classify all', onPress: () => runClassify($, ctx, true) }] : []),
-    { id: 'group-toggle', hotkey: 'u', label: ctx.state.groupBy === 'subject' ? 'by status' : 'by subject', onPress: () => toggleGroup($, ctx) },
+    ...(Object.keys(ctx.data.subjects).length > 0 ? [{ id: 'classify-all', hotkey: 'z', label: 'classify all', onPress: () => runClassify($, ctx, true) }] : []),
+    { id: 'group-toggle', hotkey: 'g', label: 'group', onPress: () => toggleGroup($, ctx) },
   ]
 }
 
@@ -177,14 +180,15 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const onBack = () => (state.confirm !== null ? setDesk($, { confirm: null }) : state.selected !== null ? setDesk($, { selected: null }) : setDesk($, { project: null }))
   const out = ctx && content($, ctx)
   const isList = state.selected === null
+  const isPinned = e.props.placement === 'dock' || e.props.placement === 'full'
 
   const main = ctx && out && (
-    <Box flexDirection="column" width={mainWidth} flexShrink={0}>
+    <Box flexDirection="column" width={mainWidth} flexShrink={0} minHeight={isPinned ? Math.max(0, (e.props.scroll?.bodyRows ?? 0) - 1) : undefined}>
       {back && <Button key="back" plain hotkey="b" hover={hover('back')} label={`◂ ${state.selected !== null ? current!.name : 'Projects'}`} onPress={onBack} />}
       {isList && tabBar($, ctx)}
       {isList && <Text color={COLOR.border}>{'─'.repeat(mainWidth)}</Text>}
       {state.classifyError !== null && <Text color={COLOR.red}>{clip(state.classifyError, mainWidth)}</Text>}
-      <Box marginTop={1} flexDirection="column">
+      <Box marginTop={1} flexDirection="column" flexGrow={1}>
         {out.body}
       </Box>
       {isList && keyLine($, ctx, out.entries, out.entries.find(one => one.id === state.cursor)?.id ?? out.entries[0]?.id, [...(out.extra ?? []), ...subjectKeys($, ctx)], next, cycle)}

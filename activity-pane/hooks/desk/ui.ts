@@ -22,7 +22,7 @@ export type DeskContext = {
 
 export const clip = (text: string, width: number): string => (text.length > width ? text.slice(0, Math.max(1, width - 1)) + '…' : text)
 
-export const COLOR = { amber: '#f0b45a', green: '#5fd39a', blue: '#7aa2ff', red: '#ff7b7b', purple: '#c792ea', dim: '#8b93a3', text: '#c4c9d4', selected: '#1d2333', card: '#1a2030', border: '#2a2f3a' } as const
+export const COLOR = { amber: '#f0b45a', green: '#5fd39a', blue: '#7aa2ff', red: '#ff7b7b', purple: '#c792ea', dim: '#8b93a3', text: '#c4c9d4', selected: '#1d2333', card: '#1a2030', border: '#2a2f3a', cardBorder: '#3a4258' } as const
 
 export const CHECK = { pass: { mark: '✓', color: COLOR.green }, fail: { mark: '✗', color: COLOR.red }, pending: { mark: '…', color: COLOR.amber }, none: { mark: '', color: COLOR.dim } } as const
 
@@ -50,6 +50,13 @@ export function fitSegs(segs: Seg[], width: number): Seg[] {
   }
 
   return kept
+}
+
+export function padLeft(segs: Seg[], width: number): Seg[] {
+  const fitted = fitSegs(segs, width)
+  const gap = width - segLength(fitted)
+
+  return gap > 0 ? [{ text: ' '.repeat(gap) }, ...fitted] : fitted
 }
 
 export function ageText(at: number | null, now: number, isLoading: boolean): string {

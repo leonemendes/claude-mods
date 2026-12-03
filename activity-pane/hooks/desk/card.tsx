@@ -3,16 +3,16 @@ import type { EngineInterface } from 'claude-code'
 import { hover } from '../sessions'
 
 import { setDesk } from './state'
-import { COLOR, clip, clipSegs, fitSegs, segLength } from './ui'
+import { COLOR, clip, clipSegs, padLeft, segLength } from './ui'
 import type { DeskContext, Seg } from './ui'
 
 export type Entry = { id: string; open: () => unknown }
-export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; trail?: unknown; trailWidth?: number }
+export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; hint?: string; trail?: unknown; trailWidth?: number }
 export type KeyDef = { id: string; hotkey: string; label: string; onPress: () => unknown }
 
 export type Tab = { body: unknown; entries: Entry[]; extra?: KeyDef[] }
 
-const META_ROOM = 30
+const META_WIDTH = 18
 const TITLE_MIN = 8
 
 export const cursorId = (entries: Entry[], cursor: string | null): string | undefined => (entries.find(one => one.id === cursor) ?? entries[0])?.id
@@ -30,7 +30,7 @@ function seg(ctx: DeskContext, one: Seg, background?: string) {
 function headLine(ctx: DeskContext, one: Card, inner: number, background?: string) {
   const { Text } = ctx.ui
   const lead = segLength(one.lead)
-  const meta = fitSegs(one.meta, Math.min(META_ROOM, Math.max(0, inner - lead - TITLE_MIN - 1)))
+  const meta = padLeft(one.meta, Math.min(META_WIDTH, Math.max(0, inner - lead - TITLE_MIN - 1)))
   const room = Math.max(1, inner - lead - segLength(meta) - (meta.length > 0 ? 1 : 0))
 
   return (
@@ -73,7 +73,7 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
   }
 
   return (
-    <Box flexDirection="column" width={ctx.width} borderStyle="round" borderColor={COLOR.border} backgroundColor={COLOR.card} paddingX={1}>
+    <Box flexDirection="column" width={ctx.width} borderStyle="round" borderColor={COLOR.cardBorder} backgroundColor={COLOR.card} paddingX={1}>
       <Box flexDirection="row" gap={1}>
         {button}
         {one.trail}
@@ -81,6 +81,7 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
       {one.lines.map(line => (
         <Text backgroundColor={COLOR.card}>{clipSegs(line, inner).map(part => seg(ctx, part, COLOR.card))}</Text>
       ))}
+      {one.hint !== undefined && <Text backgroundColor={COLOR.card} color={COLOR.dim}>{clip(one.hint, inner)}</Text>}
     </Box>
   )
 }
@@ -93,14 +94,14 @@ export function keyLine($: EngineInterface, ctx: DeskContext, entries: Entry[], 
     entries.length === 0
       ? []
       : [
-          { id: 'down', hotkey: 'j', label: 'down', onPress: step(1) },
-          { id: 'up', hotkey: 'k', label: 'up', onPress: step(-1) },
+          { id: 'down', hotkey: 'j', label: '↓', onPress: step(1) },
+          { id: 'up', hotkey: 'u', label: '↑', onPress: step(-1) },
           { id: 'open-row', hotkey: 'o', label: 'open', onPress: () => entries[at]!.open() },
         ]
   const defs: KeyDef[] = [...move, { id: 'next-tab', hotkey: ']', label: 'tab', onPress: onTab }, { id: 'next-project', hotkey: 'n', label: 'project', onPress: onNext }, ...extra]
 
   return (
-    <Box flexDirection="column" marginTop={1}>
+    <Box flexDirection="column">
       <Text color={COLOR.border}>{'─'.repeat(ctx.width)}</Text>
       <Box flexDirection="row" gap={2} flexWrap="wrap">
         {defs.map(one => (

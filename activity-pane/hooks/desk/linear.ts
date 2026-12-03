@@ -4,6 +4,7 @@ import type { DeskIssue, IssueDetail, IssuesResult } from './types'
 
 const SERVERS = ['claude.ai Linear', 'claude_ai_Linear']
 const FIELDS = ['id', 'title', 'status', 'statusType', 'labels', 'assignee', 'project', 'priority', 'gitBranchName', 'url']
+const CALL_TIMEOUT_MS = 45_000
 const PAGE = 100
 const MAX_PAGES = 20
 const CACHE_KEY = 'desk-issues'
@@ -15,7 +16,7 @@ export async function callLinear($: EngineInterface, tool: string, args: Record<
   let failure: unknown = new Error('Linear is not connected')
   for (const server of SERVERS) {
     try {
-      const result = await $.mcp.call(server, tool, args)
+      const result = await Promise.race([$.mcp.call(server, tool, args), new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${tool} timed out`)), CALL_TIMEOUT_MS))])
       const text = result.content.map(block => (block.type === 'text' ? block.text : '')).join('')
       if (result.isError) throw new Error(text || `${tool} failed`)
 

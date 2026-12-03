@@ -17,27 +17,37 @@ import type { ArchState, DeskPr } from './types'
 const ARCH = { unsynced: { mark: '⚠', color: COLOR.amber }, changed: { mark: '◆', color: COLOR.purple }, none: { mark: '✓', color: COLOR.green }, model: { mark: '●', color: COLOR.purple } } as const
 const ARCH_KEY = '⚠ not synced  ◆ changed  ✓ no change  ● needs model'
 
-function prCard(ctx: DeskContext, pr: DeskPr, arch?: ArchState): Card {
+const MERGED_SHOWN = 3
+
+export function prCard(ctx: DeskContext, pr: DeskPr, arch?: ArchState): Card {
   const check = CHECK[pr.checks]
   const reviewer = ctx.agents.find(one => one.name === reviewName(pr))
   const logs = reviewer === undefined ? undefined : ctx.state.logs[reviewer.id]
   const issue = Object.values(ctx.model.groups).flat().find(row => linkPr(pr, row.issue))
   const isOpen = pr.mergedAt === undefined
   const tone = pr.review === 'changes' || (isOpen && pr.checks === 'fail') ? COLOR.red : pr.review === 'approved' ? COLOR.green : pr.isDraft ? COLOR.dim : COLOR.text
-  const meta: Seg[] = [
-    ...(pr.isDraft ? [{ text: 'draft', color: COLOR.dim }] : []),
-    ...(!isOpen ? [] : pr.review === 'changes' ? [{ text: 'changes requested', color: COLOR.red }] : pr.review === 'approved' ? [{ text: 'approved', color: COLOR.green }] : []),
-    ...(isOpen && check.mark !== '' ? [{ text: `checks ${check.mark}`, color: check.color }] : []),
-  ].map((one, i) => (i === 0 ? one : { ...one, text: `  ${one.text}` }))
+  const meta: Seg[] = !isOpen
+    ? []
+    : pr.review === 'changes'
+      ? [{ text: 'changes requested', color: COLOR.red }]
+      : pr.checks === 'fail'
+        ? [{ text: `checks ${check.mark}`, color: check.color }]
+        : pr.review === 'approved'
+          ? [{ text: 'approved', color: COLOR.green }]
+          : pr.isDraft
+            ? [{ text: 'draft', color: COLOR.dim }]
+            : check.mark !== ''
+              ? [{ text: `checks ${check.mark}`, color: check.color }]
+              : []
   const lines: Seg[][] = [
     [{ text: `${pr.repo} · by ${pr.author} · `, color: COLOR.dim }, { text: `+${pr.additions}`, color: COLOR.green }, { text: ` −${pr.deletions}`, color: COLOR.red }, { text: ` · ${pr.changedFiles} files`, color: COLOR.dim }],
     [{ text: pr.headRefName, color: COLOR.dim }, ...(issue === undefined ? [] : [{ text: `  ${issue.issue.key}`, color: COLOR.blue }])],
     ...(reviewer === undefined ? [] : [[{ text: `Claude review · ${logs === undefined ? reviewer.state : `${findings(logs)} findings`}`, color: COLOR.purple }]]),
   ]
   const lead: Seg[] = [...(arch === undefined ? [] : [{ text: `${ARCH[arch].mark} `, color: ARCH[arch].color }]), { text: `#${pr.number} `, color: tone, bold: true }]
-  const title = `${pr.repo.split('/')[1]} · ${ctx.state.groupBy === 'subject' ? stripTag(pr.title) : pr.title}`
+  const title = `${pr.repo.split('/')[1]} · ${stripTag(pr.title)}`
 
-  return { id: `pr:${prKey(pr)}`, lead, title, meta, lines }
+  return { id: `pr:${prKey(pr)}`, lead, title, meta, lines, hint: '⏎ open' }
 }
 
 function mergedExtra($: EngineInterface, ctx: DeskContext): KeyDef[] {
@@ -71,7 +81,8 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
           { title: 'Yours', color: COLOR.text, rows: ctx.model.watched.filter(one => one.mine && !one.asksMe).map(pr => ({ pr, arch: undefined as ArchState | undefined })) },
         ]
   const known = merged.some(one => one.arch !== undefined)
-  const all = [...groups, ...(merged.length === 0 ? [] : [{ title: known ? 'Merged · architecture' : 'Merged', color: COLOR.text, rows: merged }])].filter(one => one.rows.length > 0)
+  const hidden = Math.max(0, merged.length - MERGED_SHOWN)
+  const all = [...groups, ...(merged.length === 0 ? [] : [{ title: known ? 'Merged · architecture' : 'Merged', color: COLOR.text, rows: merged.slice(0, MERGED_SHOWN) }])].filter(one => one.rows.length > 0)
   const failures = ctx.project.repos.flatMap(repo => (ctx.data.repos[repo.slug]?.error ? [ctx.data.repos[repo.slug]!.error!] : []))
   const errors = failures.map(one => <Text color={COLOR.dim}>{one}</Text>)
   if (all.length === 0) return { body: failures.length > 0 ? <Box flexDirection="column">{errors}</Box> : <Text dimColor>No watched PRs.</Text>, entries: [] }
@@ -89,6 +100,7 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
 
             return card(ctx, built, built.id === current, () => (built.id === current ? open(pr)() : setDesk($, { cursor: built.id })))
           })}
+          {one.title.startsWith('Merged') && hidden > 0 && <Text color={COLOR.dim}>{`  ${hidden} more merged`}</Text>}
         </Box>
       ))}
       {errors}

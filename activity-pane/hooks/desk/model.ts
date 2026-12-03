@@ -46,7 +46,7 @@ export function buildProject(project: DeskProject, data: DeskData, agents: Linke
     watched: openPrs.filter(one => one.mine || one.asksMe),
     review,
     loose,
-    needs: groups.needs.length + loose.length + review.length,
+    needs: groups.needs.length + loose.length,
     agents: agents.filter(one => one.issue !== null && seen.has(one.issue)),
     issuesError,
   }

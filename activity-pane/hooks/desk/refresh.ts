@@ -34,6 +34,7 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
   await setData($, data => ({ ...data, isLoading: true }))
   try {
     const config = await loadConfig($)
+    await setData($, data => ({ ...data, config }))
     let repos: Record<string, RepoData> = {}
     const issues: Record<string, IssuesResult> = {}
     let logins: string[] = []
