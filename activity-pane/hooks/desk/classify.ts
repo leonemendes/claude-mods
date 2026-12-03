@@ -1,9 +1,13 @@
 import type { DeskIssue, DeskPr, Group, LinkedAgent } from './types'
 
-export function linkPr(pr: DeskPr, issue: DeskIssue): boolean {
-  const head = pr.headRefName.toLowerCase()
+const KEY_CHARS = /^[A-Za-z0-9-]+$/
 
-  return (issue.branch !== '' && pr.headRefName === issue.branch) || head.includes(issue.key.toLowerCase())
+export function mentions(text: string, key: string): boolean {
+  return KEY_CHARS.test(key) && new RegExp(`(^|[^a-z0-9])${key}(?![0-9])`, 'i').test(text)
+}
+
+export function linkPr(pr: DeskPr, issue: DeskIssue): boolean {
+  return (issue.branch !== '' && pr.headRefName === issue.branch) || mentions(pr.headRefName, issue.key)
 }
 
 export function classify(issue: DeskIssue, agents: LinkedAgent[], prs: DeskPr[]): Group {

@@ -12,6 +12,11 @@ export type DeskContext = {
   project: DeskProject
   model: ProjectModel
   agents: LinkedAgent[]
+  unlinked: LinkedAgent[]
+  launch: string[]
+  pendingStop: string | null
+  isRepoFound: boolean
+  now: number
   width: number
 }
 

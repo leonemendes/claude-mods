@@ -1,7 +1,9 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import { hover, titled } from '../sessions'
+import { hover, readPendingStop, titled } from '../sessions'
 
+import { agentsTab } from './agents-view'
+import { currentAgents, pathExists } from './agents'
 import { CONFIG_FILE, layoutFor } from './config'
 import { issuesTab } from './issues-view'
 import { buildProject } from './model'
@@ -41,7 +43,7 @@ function tabBar($: EngineInterface, ctx: DeskContext) {
   const tabs = [
     { id: 'issues', label: 'Issues', hotkey: 'i', count: model.issueCount },
     { id: 'prs', label: 'PRs', hotkey: 'p', count: model.openPrs.length },
-    { id: 'agents', label: 'Agents', hotkey: 'g', count: ctx.agents.length },
+    { id: 'agents', label: 'Agents', hotkey: 'g', count: model.agents.length + ctx.unlinked.length },
   ] as const
 
   return (
@@ -56,11 +58,10 @@ function tabBar($: EngineInterface, ctx: DeskContext) {
 }
 
 function content($: EngineInterface, ctx: DeskContext) {
-  const { Text } = ctx.ui
   if (ctx.state.tab === 'issues') return issuesTab($, ctx)
   if (ctx.state.tab === 'prs') return prsTab($, ctx)
 
-  return <Text dimColor>Nothing here yet.</Text>
+  return agentsTab($, ctx)
 }
 
 export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
@@ -75,14 +76,32 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const { projects } = data.config.config
   if (projects.length === 0) return titled(ui, 'Issue Desk', width, <Text dimColor>{`No projects in ${CONFIG_FILE}.`}</Text>)
 
-  const agents: DeskContext['agents'] = []
+  const agents = await currentAgents($, data, true)
   const models = Object.fromEntries(projects.map(one => [one.name, buildProject(one, data, agents)]))
   const layout = layoutFor(width)
   const current = projects.find(one => one.name === state.project) ?? (layout === 'columns' ? projects[0]! : null)
-  const ctx = current && ({ e, ui, data, state, project: current, model: models[current.name]!, agents, width } satisfies DeskContext)
-  const next = () => setDesk($, { project: projects[(projects.indexOf(current ?? projects[0]!) + 1) % projects.length]!.name, selected: null })
+  const repo = current?.repos[state.repo] ?? current?.repos[0]
+  const isRepoFound = state.confirm === null || repo === undefined || (await pathExists($, repo.path))
+  const ctx =
+    current &&
+    ({
+      e,
+      ui,
+      data,
+      state,
+      project: current,
+      model: models[current.name]!,
+      agents,
+      unlinked: agents.filter(one => one.issue === null),
+      launch: data.config.config.launch,
+      pendingStop: await readPendingStop($),
+      isRepoFound,
+      now: Date.now(),
+      width,
+    } satisfies DeskContext)
+  const next = () => setDesk($, { project: projects[(projects.indexOf(current ?? projects[0]!) + 1) % projects.length]!.name, selected: null, confirm: null })
   const back = state.selected !== null || (layout === 'drill' && current !== null)
-  const onBack = () => (state.selected !== null ? setDesk($, { selected: null, confirm: null }) : setDesk($, { project: null }))
+  const onBack = () => (state.confirm !== null ? setDesk($, { confirm: null }) : state.selected !== null ? setDesk($, { selected: null }) : setDesk($, { project: null }))
 
   const main = ctx && (
     <Box flexDirection="column" flexGrow={1}>

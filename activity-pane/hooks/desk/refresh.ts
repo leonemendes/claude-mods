@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { currentAgents } from './agents'
 import { loadConfig } from './config'
 import { ghLogin, listOpenPrs } from './github'
 import { getIssue, listIssues, whoEmail } from './linear'
@@ -44,7 +45,8 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
     await setData($, data => ({ ...data, config, repos, issues, me: { login, email }, at: Date.now() }))
     if ('config' in config) {
       const data = await readData($)
-      await setNeeds($, config.config.projects.reduce((sum, project) => sum + buildProject(project, data, []).needs, 0))
+      const agents = await currentAgents($, data, false)
+      await setNeeds($, config.config.projects.reduce((sum, project) => sum + buildProject(project, data, agents).needs, 0))
     }
   } finally {
     await setData($, data => ({ ...data, isLoading: false }))

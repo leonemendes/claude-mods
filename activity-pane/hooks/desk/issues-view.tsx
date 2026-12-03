@@ -3,6 +3,8 @@ import type { EngineInterface } from 'claude-code'
 import { openUrl } from '../prs'
 import { hover } from '../sessions'
 
+import { actView } from './act-view'
+import { agentBox, primaryAgent } from './agents-view'
 import { prKey, prRow } from './prs-view'
 import { loadDetail } from './refresh'
 import { setDesk } from './state'
@@ -25,15 +27,19 @@ function issueRow($: EngineInterface, ctx: DeskContext, row: Row) {
   const { issue } = row
   const other = who(ctx, issue.assignee)
   const pr = row.prs[0]
+  const waiting = row.agents.find(one => one.state === 'blocked')
 
   return (
-    <Button key={`issue:${issue.key}`} plain hover={hover(`issue:${issue.key}`)} onPress={() => openIssue($, issue.key)}>
-      <Text bold>{`${issue.key} `}</Text>
-      <Text>{clip(issue.title, Math.max(10, ctx.width - 50))}</Text>
-      {issue.priority === 1 ? <Text color="error"> P1</Text> : issue.labels[0] !== undefined && <Text dimColor>{` ${issue.labels[0]}`}</Text>}
-      {other !== '' && <Text dimColor>{` ${other}`}</Text>}
-      {pr !== undefined && <Text color="suggestion">{` #${pr.number}`}</Text>}
-    </Button>
+    <Box flexDirection="column">
+      <Button key={`issue:${issue.key}`} plain hover={hover(`issue:${issue.key}`)} onPress={() => openIssue($, issue.key)}>
+        <Text bold>{`${issue.key} `}</Text>
+        <Text>{clip(issue.title, Math.max(10, ctx.width - 50))}</Text>
+        {issue.priority === 1 ? <Text color="error"> P1</Text> : issue.labels[0] !== undefined && <Text dimColor>{` ${issue.labels[0]}`}</Text>}
+        {other !== '' && <Text dimColor>{` ${other}`}</Text>}
+        {pr !== undefined && <Text color="suggestion">{` #${pr.number}`}</Text>}
+      </Button>
+      {waiting !== undefined && <Text color="warning">{clip(`  ◆ agent waiting${waiting.needs ? ` · "${waiting.needs}"` : ''}`, ctx.width - 2)}</Text>}
+    </Box>
   )
 }
 
@@ -47,6 +53,8 @@ function detail($: EngineInterface, ctx: DeskContext, row: Row) {
   const { issue } = row
   const info = ctx.data.details[issue.key]
   const other = who(ctx, issue.assignee)
+  const agent = primaryAgent(row.agents)
+  if (ctx.state.confirm === `act:${issue.key}`) return actView($, ctx, row)
 
   return (
     <Box flexDirection="column">
@@ -68,7 +76,10 @@ function detail($: EngineInterface, ctx: DeskContext, row: Row) {
       <Text bold>Linked</Text>
       <Text dimColor>{`branch ${issue.branch || 'none'}`}</Text>
       <Text dimColor>{row.prs.length === 0 ? 'PR none yet' : `PR ${row.prs.map(one => `#${one.number}`).join(' ')}`}</Text>
+      {agent !== undefined && agentBox($, ctx, agent)}
       <Box flexDirection="row" gap={2} marginTop={1}>
+        <Button key="act" plain hotkey="a" hover={hover('act')} label={agent === undefined ? 'a act' : 'a act again'} onPress={() => setDesk($, { confirm: `act:${issue.key}`, repo: 0 })} />
+        <Button key="ask" plain hotkey="k" hover={hover('ask')} label="k ask in chat" onPress={() => $.prompt.submit({ text: `Look at ${issue.key}`, asUser: true })} />
         <Button key="open-issue" plain hotkey="o" hover={hover('open-issue')} label="o open in Linear" onPress={() => openUrl($, issue.url)} />
       </Box>
     </Box>

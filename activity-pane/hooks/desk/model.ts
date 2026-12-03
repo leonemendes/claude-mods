@@ -9,6 +9,7 @@ export type ProjectModel = {
   review: DeskPr[]
   loose: DeskPr[]
   needs: number
+  agents: LinkedAgent[]
   issuesError: string | null
 }
 
@@ -37,5 +38,14 @@ export function buildProject(project: DeskProject, data: DeskData, agents: Linke
   const review = openPrs.filter(one => one.asksMe)
   const loose = openPrs.filter(one => one.mine && (one.review === 'changes' || one.checks === 'fail') && !issues.some(issue => linkPr(one, issue)))
 
-  return { groups, issueCount: issues.length, openPrs, review, loose, needs: groups.needs.length + loose.length + review.length, issuesError }
+  return {
+    groups,
+    issueCount: issues.length,
+    openPrs,
+    review,
+    loose,
+    needs: groups.needs.length + loose.length + review.length,
+    agents: agents.filter(one => one.issue !== null && seen.has(one.issue)),
+    issuesError,
+  }
 }

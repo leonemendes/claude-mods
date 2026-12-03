@@ -44,11 +44,14 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [] }))
   on('ui.toast', () => ({ value: undefined }))
+  on('clock.every', () => ({ value: () => undefined }))
   on('store.get', () => ({ value: null }))
   on('store.set', () => ({ value: undefined }))
   on('env.get', (_: unknown, e: any) => ({ value: e.name === 'HOME' ? '/home/u' : undefined }))
   on('fs.read', (_: unknown, e: any) => {
     if (e.path in f.files) return { value: f.files[e.path] }
+    const suffix = Object.keys(f.files).find(key => key.startsWith('*') && e.path.endsWith(key.slice(1)))
+    if (suffix) return { value: f.files[suffix] }
     throw new Error('ENOENT')
   })
   on('fs.stat', (_: unknown, e: any) => {
@@ -57,10 +60,11 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
   })
   on('fs.write', () => ({ value: undefined }))
   on('ui.copy', (_: unknown, e: any) => (f.copied.push(e.text), { value: { isCopied: true } }))
-  on('prompt.submit', (_: unknown, e: any) => (f.submitted.push({ text: e.text, asUser: e.asUser }), { text: e.text }))
+  on('prompt.submit', (_: unknown, e: any) => (f.submitted.push({ text: e.text, asUser: e.asUser ?? e.origin?.asUser }), { text: e.text }))
   on('process.run', (_: unknown, e: any) => {
-    f.ran.push({ argv: e.argv, cwd: e.cwd })
-    const out = f.run(e.argv, e.cwd)
+    const cwd = e.init?.cwd ?? e.cwd
+    f.ran.push({ argv: e.argv, cwd })
+    const out = f.run(e.argv, cwd)
     return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...out } }
   })
   on('mcp.call', (_: unknown, e: any) => {
