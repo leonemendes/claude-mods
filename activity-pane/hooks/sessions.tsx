@@ -40,7 +40,7 @@ export function readPendingStop($: EngineInterface): Promise<string | null> {
 
 export const hover = (key: string, color = 'suggestion') => ({ scope: `h${hash(key)}`, color, bold: true, inverse: false }) as const
 
-type Segment = { top: number; col: number; keys: string[]; text?: string }
+type Segment = { top: number; col: number; keys: string[]; text?: string; columns?: number }
 
 function cachePath($: EngineInterface): string {
   return `${$.plugin.root}/../../cache`
@@ -74,7 +74,9 @@ export async function loadAgents($: EngineInterface, isForced = false): Promise<
 async function layout($: EngineInterface): Promise<Segment[]> {
   try {
     const text = await $.fs.read(`${cachePath($)}/footer-layout/${await $.session.id()}.json`)
-    return (JSON.parse(text).rows as Segment[]).filter(row => row.text && ROW_KEYS.includes(row.keys[0]!))
+    const parsed = JSON.parse(text)
+    const columns = typeof parsed.columns === "number" ? parsed.columns : undefined
+    return (parsed.rows as Segment[]).filter(row => row.text && ROW_KEYS.includes(row.keys[0]!)).map(row => ({ ...row, columns }))
   } catch {
     return []
   }
