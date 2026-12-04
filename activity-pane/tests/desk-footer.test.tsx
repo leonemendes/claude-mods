@@ -18,7 +18,7 @@ test('with items that need me the footer shows desk N, and pressing it opens the
   f.run = ghFake([mine(21), mine(22)])
   const ui = await footer($)
   const buttons = await ui.findAll({ type: 'Button' })
-  expect(buttons.map((one: any) => one.text)).toEqual(['Desk 2 ●'])
+  expect(buttons.map((one: any) => one.text)).toEqual(['Desk 2 ● ›'])
   await ui.press({ key: 'open-desk' })
   expect(f.opened.at(-1)).toMatchObject({ id: 'desk' })
   await ui.unmount()
@@ -29,7 +29,7 @@ test('a count above 99 is capped so the desk slot never grows', async ($, on) =>
   const many = Array.from({ length: 120 }, (_, i) => mine(100 + i))
   f.run = ghFake(many)
   const ui = await footer($)
-  expect((await ui.findAll({ type: 'Button' })).map((one: any) => one.text)).toContain('Desk 99 ●')
+  expect((await ui.findAll({ type: 'Button' })).map((one: any) => one.text)).toContain('Desk 99 ● ›')
   await ui.unmount()
 })
 

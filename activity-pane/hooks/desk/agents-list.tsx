@@ -2,14 +2,14 @@ import type { EngineInterface } from 'claude-code'
 
 import { age, copyAttach, hover, pressStop } from '../sessions'
 
-import { chatBox, openLinked, toggleChat } from './agents-view'
-import { card, cursorId, group } from './card'
+import { openLinked, toggleChat } from './agents-view'
+import { card, cursorId, group, isFolded } from './card'
 import type { Card, Entry, KeyDef, Tab } from './card'
 import { act } from './agents'
 import { mentions } from './classify'
 import { slashList } from './slash'
 import { setDesk, withBusy } from './state'
-import { COLOR, clip, launchFor } from './ui'
+import { COLOR, clip, deskName, launchFor } from './ui'
 import type { DeskContext, Seg } from './ui'
 import type { LinkedAgent } from './types'
 
@@ -55,7 +55,7 @@ function startAgent($: EngineInterface, ctx: DeskContext, prompt: string) {
   if (repo === undefined || prompt.trim() === '') return
   return withBusy($, 'new-agent', async () => {
     try {
-      await act($, ['claude', '--bg', ...launchFor(ctx, 'act'), prompt.trim()], repo, repo.path)
+      await act($, ['claude', '--bg', '-n', deskName(`code · ${clip(prompt.trim().replace(/\s+/g, ' '), 40)}`), ...launchFor(ctx, 'act'), prompt.trim()], repo, repo.path)
       await setDesk($, { newAgent: null })
       $.ui.toast(`Started an agent in ${repo.slug}`)
     } catch (error) {
@@ -107,7 +107,7 @@ export function agentsTab($: EngineInterface, ctx: DeskContext): Tab {
   ].filter(one => one.rows.length > 0)
   const newKey: KeyDef = { id: 'new-agent-key', hotkey: 'a', label: 'new agent', onPress: () => setDesk($, { newAgent: ctx.state.newAgent === null ? '' : null }) }
   if (groups.length === 0) return { body: <Box flexDirection="column">{newAgentBox($, ctx)}<Text dimColor>No background agents.</Text></Box>, entries: [], extra: ctx.project.repos.length > 0 ? [newKey] : [] }
-  const all = groups.flatMap(one => one.rows)
+  const all = groups.filter(one => !isFolded(ctx, one.title)).flatMap(one => one.rows)
   const entries: Entry[] = all.map(agent => ({ id: `agent:${agent.id}`, open: () => openLinked($, agent, ctx) }))
   const current = cursorId(entries, ctx.state.cursor)
   const agent = all.find(one => `agent:${one.id}` === current)
@@ -125,12 +125,11 @@ export function agentsTab($: EngineInterface, ctx: DeskContext): Tab {
       {newAgentBox($, ctx)}
       {groups.map((one, i) => (
         <Box flexDirection="column">
-          {group(ctx, one.title, one.rows.length, one.color, i === 0)}
-          {one.rows.map(row => {
+          {group($, ctx, one.title, one.rows.length, one.color, i === 0)}
+          {!isFolded(ctx, one.title) && one.rows.map(row => {
             const built = {
               ...agentCard($, ctx, row),
               actions: ctx.state.reply?.id === row.id ? [] : [{ id: 'reply', label: 'chat', onPress: () => toggleChat($, ctx, row) }],
-              below: chatBox($, ctx, row),
             }
 
             return card(ctx, built, built.id === current, () => (built.id === current ? openLinked($, row, ctx) : setDesk($, { cursor: built.id })))

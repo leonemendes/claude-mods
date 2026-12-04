@@ -66,6 +66,13 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
     if (Object.keys(f.files).some(path => path === e.path || path.startsWith(`${e.path}/`))) return { value: { kind: 'directory', size: 0, mtimeMs: 0, isLink: false, version: '1' } }
     throw new Error('ENOENT')
   })
+  on('fs.list', (_: unknown, e: any) => {
+    const names = Object.keys(f.files).filter(key => key.startsWith(`${e.path}/`)).map(key => key.slice(e.path.length + 1)).filter(name => !name.includes('/'))
+    if (names.length === 0) throw new Error('ENOENT')
+    return { value: names.map(name => ({ name, kind: 'file' })) }
+  })
+  on('fs.remove', (_: unknown, e: any) => (delete f.files[e.path], { value: undefined }))
+  on('fs.rename',(_: unknown, e: any) => ((f.files[e.to] = f.files[e.from]!), delete f.files[e.from], { value: undefined }))
   on('fs.write', (_: unknown, e: any) => ((f.files[e.path] = e.content ?? e.text ?? e.data), { value: undefined }))
   on('ui.copy', (_: unknown, e: any) => (f.copied.push(e.text), { value: { isCopied: true } }))
   on('prompt.submit', (_: unknown, e: any) => (f.submitted.push({ text: e.text, asUser: e.asUser ?? e.origin?.asUser }), { text: e.text }))

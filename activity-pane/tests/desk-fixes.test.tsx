@@ -1,6 +1,8 @@
+import { ownerOf } from '../hooks/prs'
 import { expect, test } from 'claude-code/testing'
 
 import { actPrompt } from '../hooks/desk/agents'
+import { parseDraft } from '../hooks/desk/review-draft'
 
 import { CONFIG, CONFIG_PATH, deskIssue, fakes, ghArgs, ghFake, hasText, issueJson, keys, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
 
@@ -60,7 +62,11 @@ test('review starts one agent for two quick presses', async ($, on) => {
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'tab:prs' })
   await ui.press({ key: 'pr:acme/app#12' })
-  await twice(f, ui, 'review')
+  await ui.press({ key: 'review' })
+  const submits = Promise.all([ui.input({ key: 'pr-note', text: '', kind: 'submit' }), ui.input({ key: 'pr-note', text: '', kind: 'submit' }).catch(() => undefined)])
+  await wait(30)
+  f.open!()
+  await submits
   expect(count(f, bg('code-review'))).toBe(1)
   await ui.unmount()
 })
@@ -93,7 +99,7 @@ test('a PR by any logged-in gh account is mine', async ($, on) => {
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'tab:prs' })
   expect(await hasText(ui, /Yours · 2/)).toBe(true)
-  expect(await keys(ui)).not.toContain('pr:acme/app#14')
+  expect(await hasText(ui, /Team · 1/)).toBe(true)
   await ui.unmount()
 })
 
@@ -108,7 +114,7 @@ test('open PRs ask for 200 and a review request missing from the first list is a
   await ui.unmount()
 })
 
-test('Classify sends issues and only the PRs that are mine or ask for my review', async ($, on) => {
+test('Classify sends issues and every open PR of the project, teammates included', async ($, on) => {
   const f = base(on, [prJson(12), prJson(14, { author: { login: 'kim' } })])
   const original = f.run
   f.run = (argv, cwd) => (argv.includes('haiku') ? { exitCode: 0, stdout: '{"ACME-12":"Billing"}' } : original(argv, cwd))
@@ -116,7 +122,7 @@ test('Classify sends issues and only the PRs that are mine or ask for my review'
   await ui.press({ key: 'classify' })
   const stdin = f.ran.find(one => one.argv.includes('haiku'))!.stdin!
   expect(stdin).toContain('pr:acme/app#12')
-  expect(stdin).not.toContain('pr:acme/app#14')
+  expect(stdin).toContain('pr:acme/app#14')
   expect(stdin).toContain('ACME-12')
   await ui.unmount()
 })
@@ -183,4 +189,33 @@ test('issue paging never runs past 20 pages', async ($, on) => {
 test('the act prompt leaves out the branch when the issue has none', () => {
   const prompt = actPrompt(deskIssue({ branch: '' }), { slug: 'acme/app', path: REPO })
   expect(prompt).toBe(`Work on Linear issue ACME-12. Read it with the Linear connector first. Repo: ${REPO}. Make a worktree named acme-12. Stop at a draft PR.`)
+})
+
+test('gh calls scoped to an owner run as the account that belongs to that owner', async ($, on) => {
+  expect(ownerOf(['pr', 'list', '-R', 'Acme/app'])).toBe('acme')
+  expect(ownerOf(['search', 'prs', '"app"', '--owner', 'acme'])).toBe('acme')
+  expect(ownerOf(['api', 'user'])).toBe(null)
+  expect(ownerOf(['pr', 'list', '-R', '$(rm -rf ~)/x'])).toBe(null)
+  const f = base(on, [prJson(12)])
+  const inner = f.run
+  f.run = (argv, cwd) => (argv[2]?.includes('user/memberships/orgs') ? { exitCode: 0, stdout: 'sam-work\n' } : inner(argv, cwd))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  const scoped = f.ran.filter(one => one.argv[0] === '/bin/zsh' && one.argv.includes('-R'))
+  expect(scoped.length).toBeGreaterThan(0)
+  expect(scoped.every(one => one.argv[2]!.startsWith('GH_TOKEN="$(gh auth token --user sam-work)"'))).toBe(true)
+  expect(f.ran.filter(one => one.argv[2]?.includes('user/memberships/orgs'))).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('a review draft needs a string body and string path and body on each inline comment; the event is only a suggestion; gh api picks its account from the repo path', () => {
+  expect(parseDraft('{"body":1}')).toBeNull()
+  expect(parseDraft('{"body":"b","comments":[{"path":"a"}]}')).toBeNull()
+  expect(parseDraft('not json')).toBeNull()
+  const draft = parseDraft('{"body":"b","event":"MERGE","comments":[{"path":"a.ts","line":3,"body":"c","position":9,"evil":1}]}')!
+  expect(draft.suggested).toBeNull()
+  expect(draft.comments[0]!.fields).toEqual({ path: 'a.ts', line: 3, body: 'c' })
+  expect(parseDraft('{"body":"b","event":"APPROVE"}')!.suggested).toBe('APPROVE')
+  expect(ownerOf(['api', '--method', 'POST', 'repos/Acme/app/pulls/1/reviews', '--input', 'x'])).toBe('acme')
+  expect(ownerOf(['api', 'user'])).toBeNull()
 })

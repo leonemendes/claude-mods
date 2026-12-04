@@ -33,7 +33,7 @@ test('without an architecture folder the project offers to create the map, and a
   expect(await hasText(ui, /Architecture maps/)).toBe(true)
   expect(await hasText(ui, /\+ create map/)).toBe(true)
   await ui.press({ key: 'init:acme/app' })
-  expect(started(f).map(one => one.argv)).toEqual([['claude', '--bg', '-n', 'arch · app init', '--model', 'sonnet', '/h-architecture init, then publish']])
+  expect(started(f).map(one => one.argv)).toEqual([['claude', '--bg', '-n', 'desk · arch · app init', '--model', 'sonnet', '/h-architecture init, then publish']])
   expect(started(f)[0]!.cwd).toBe(REPO)
   await ui.unmount()
 })
@@ -123,7 +123,8 @@ test('the cursor PR card has clickable review, approve and link buttons', async 
   expect(all).toContain(card!.replace(/:review$/, ':approve'))
   expect(all).toContain(card!.replace(/:review$/, ':github'))
   await ui.press({ key: card! })
-  expect(started(f).at(-1)!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'review · app#12'])
+  await ui.input({ key: 'pr-note', text: '', kind: 'submit' })
+  expect(started(f).at(-1)!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'desk · review · app#12'])
   await ui.unmount()
 })
 
@@ -140,7 +141,7 @@ test('merged rows carry an icon only, the header holds the key, and s syncs once
   expect(f.ran.some(one => one.argv.join(' ') === `git -C ${REPO} merge-base --is-ancestor sha8 synced`)).toBe(true)
   await ui.press({ key: 'sync' })
   expect(started(f)).toHaveLength(1)
-  expect(started(f)[0]).toEqual({ argv: ['claude', '--bg', '-n', 'arch · app sync', '--model', 'sonnet', '/h-architecture sync, then publish'], cwd: REPO })
+  expect(started(f)[0]).toEqual({ argv: ['claude', '--bg', '-n', 'desk · arch · app sync', '--model', 'sonnet', '/h-architecture sync, then publish'], cwd: REPO })
   await ui.press({ key: 'pr:acme/app#7' })
   expect(await ui.find({ type: 'Button', key: 'pr:acme/app#7:sync' } as never)).toBeUndefined()
   await ui.press({ key: 'pr:acme/app#8' })
@@ -163,8 +164,11 @@ test('approve needs a second press, review runs the code-review command, and lin
   expect(f.ran.map(one => ghArgs(one.argv))).toContainEqual(approve)
 
   await ui.press({ key: 'review' })
+  expect(started(f).some(one => one.argv.includes('desk · review · app#12'))).toBe(false)
+  await ui.input({ key: 'pr-note', text: '', kind: 'submit' })
   const review = started(f).at(-1)!.argv
-  expect(review).toEqual(['claude', '--bg', '-n', 'review · app#12', '--model', 'sonnet', '/code-review https://github.com/acme/app/pull/12'])
+  expect(review.slice(0, 6)).toEqual(['claude', '--bg', '-n', 'desk · review · app#12', '--model', 'sonnet'])
+  expect(review[6]).toMatch(/^\/code-review https:\/\/github\.com\/acme\/app\/pull\/12\n\nWhen your review is final, do not post it to GitHub.* \/home\/u\/\.claude\/cache\/desk-reviews\/acme__app__12\.json /s)
   expect(review.join(' ')).not.toMatch(/--comment|--post/)
 
   for (const [key, url] of [
@@ -198,8 +202,10 @@ test('the Settings tab picks a run model and effort from a list, saves them to t
   await ui.press({ key: 'tab:prs' })
   await ui.press({ key: 'pr:acme/app#12' })
   await ui.press({ key: 'review' })
+  await ui.input({ key: 'pr-note', text: '', kind: 'submit' })
   const review = started(f).at(-1)!.argv
-  expect(review.slice(-5)).toEqual(['--model', 'opus', '--effort', 'medium', '/code-review https://github.com/acme/app/pull/12'])
+  expect(review.slice(-5, -1)).toEqual(['--model', 'opus', '--effort', 'medium'])
+  expect(review.at(-1)).toMatch(/^\/code-review https:\/\/github\.com\/acme\/app\/pull\/12\n/)
   await ui.unmount()
 })
 
@@ -321,5 +327,54 @@ test('This chat has Overview and Compass tabs, and Compass is not a project tab'
   expect(await hasText(ui, /^Files · 0$/)).toBe(false)
   await ui.press({ key: 'chat-tab:this-chat' })
   expect(await hasText(ui, /^Files · 0$/)).toBe(true)
+  await ui.unmount()
+})
+
+test('a note typed before Review with Claude goes to the review prompt and is never posted to GitHub', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  await ui.press({ key: 'pr:acme/app#12' })
+  await ui.press({ key: 'review' })
+  await ui.input({ key: 'pr-note', text: 'check the retry logic', kind: 'submit' })
+  const prompt = started(f).at(-1)!.argv.at(-1)!
+  expect(prompt.startsWith('/code-review https://github.com/acme/app/pull/12\n\nNote from the user for this review: check the retry logic\n\nWhen your review is final')).toBe(true)
+  expect(f.ran.map(one => ghArgs(one.argv)).some(args => args?.join(' ').includes('check the retry logic'))).toBe(false)
+  await ui.unmount()
+})
+
+test('a review draft shows as ready with the suggestion, opens in the card, and Approve posts its body with the inline comments and no other fields', async ($, on) => {
+  const f = prFakes(on)
+  const path = '/home/u/.claude/cache/desk-reviews/acme__app__12.json'
+  f.files[path] = JSON.stringify({ commit_id: 'abc', event: 'REQUEST_CHANGES', body: 'Two problems.', comments: [{ path: 'src/a.ts', line: 4, side: 'RIGHT', body: 'drops the last row', extra: 'x' }], junk: true })
+  const base = f.run
+  const posted: unknown[] = []
+  f.run = (argv, cwd) => {
+    const args = ghArgs(argv)
+    if (args?.[0] === 'api') return posted.push({ args, payload: JSON.parse(String(f.files[args.at(-1)!])) }), { exitCode: 0, stdout: '{}' }
+    return base(argv, cwd)
+  }
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /◆ review ready/)).toBe(true)
+  await ui.press({ key: 'pr:acme/app#12' })
+  expect(await hasText(ui, /Review ready · 1 inline$/)).toBe(true)
+  expect(await hasText(ui, /^Request changes$/)).toBe(true)
+  expect(await hasText(ui, /^src\/a\.ts:4$/)).toBe(false)
+  await ui.press({ key: 'draft:acme/app#12' })
+  expect(await hasText(ui, /^src\/a\.ts:4$/)).toBe(true)
+  await ui.press({ key: 'open-pr' })
+  expect(await hasText(ui, /^src\/a\.ts:4$/)).toBe(false)
+  await ui.press({ key: 'approve' })
+  expect(posted).toEqual([])
+  await ui.press({ key: 'approve' })
+  expect(posted).toEqual([
+    {
+      args: ['api', '--method', 'POST', 'repos/acme/app/pulls/12/reviews', '--input', '/home/u/.claude/cache/desk-reviews/acme__app__12.payload'],
+      payload: { commit_id: 'abc', event: 'APPROVE', body: 'Two problems.', comments: [{ path: 'src/a.ts', line: 4, side: 'RIGHT', body: 'drops the last row' }] },
+    },
+  ])
+  expect(path in f.files).toBe(false)
+  expect('/home/u/.claude/cache/desk-reviews/acme__app__12.posted' in f.files).toBe(true)
   await ui.unmount()
 })

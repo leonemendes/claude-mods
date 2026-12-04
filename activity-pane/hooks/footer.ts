@@ -11,6 +11,20 @@ export async function writeFooter($: EngineInterface, buttonWidth: number): Prom
   }
 }
 
+export async function layoutShape($: EngineInterface): Promise<string> {
+  try {
+    const cache = `${await $.env.get('HOME')}/.claude/cache`
+    const sid = await $.session.id()
+    const { rows, widths, columns } = JSON.parse(await $.fs.read(`${cache}/footer-layout/${sid}.json`))
+    const keys = (rows as { keys: string[] }[]).flatMap(row => row.keys)
+    const own = await Promise.all(keys.map(key => $.fs.read(`${cache}/${key}-footer/${sid}.json`).then(text => JSON.parse(text).buttonWidth, () => null)))
+
+    return JSON.stringify({ rows, widths, columns, own })
+  } catch {
+    return ''
+  }
+}
+
 export type Slot = { top: number; col: number; columns?: number }
 
 export async function footerSlot($: EngineInterface, key: string): Promise<Slot | undefined> {
@@ -30,7 +44,7 @@ export async function footerSlot($: EngineInterface, key: string): Promise<Slot 
   }
 }
 
-// TODO(shortcut): footer padding measured on Claude Code 2.1.322 (status text at column 2, SessionMode ends at columns - 2); re-measure if the buttons drift.
+// TODO(shortcut): footer padding measured on Claude Code 2.1.336 (status text at column 2, SessionMode ends at columns - 2); re-measure if the buttons drift.
 export const slotLeft = (slot: Slot, columns: number, modes: readonly string[]): number =>
   slot.col + 2 - ((slot.columns ?? columns) - 3 - modes.join(' & ').length)
 

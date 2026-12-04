@@ -2,6 +2,7 @@ import type { EngineInterface, RenderInput, CommandInfo } from 'claude-code'
 
 import type { ProjectModel } from './model'
 import { runFlags } from './config'
+import type { ReviewDraft } from './review-draft'
 import type { DeskData, DeskProject, DeskUi, LinkedAgent, ReviewFinding, RunKind, RunSetting } from './types'
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>
@@ -14,6 +15,7 @@ export type DeskContext = {
   model: ProjectModel
   agents: LinkedAgent[]
   reviews: Record<string, ReviewFinding[] | null>
+  drafts: Record<string, ReviewDraft>
   commands: CommandInfo[]
   unlinked: LinkedAgent[]
   launch: string[]
@@ -23,6 +25,12 @@ export type DeskContext = {
   now: number
   width: number
 }
+
+export const DESK_TAG = 'desk · '
+
+export const deskName = (name: string): string => `${DESK_TAG}${name}`
+
+export const isDeskAgent = (name: string): boolean => name.startsWith(DESK_TAG)
 
 export const clip = (text: string, width: number): string => (text.length > width ? text.slice(0, Math.max(1, width - 1)) + '…' : text)
 

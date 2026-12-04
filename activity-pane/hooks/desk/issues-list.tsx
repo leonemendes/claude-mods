@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { age, copyAttach, hover } from '../sessions'
 
-import { card, cursorId, group } from './card'
+import { card, cursorId, group, isFolded } from './card'
 import type { Card, Entry, KeyDef, Tab } from './card'
 import { detail, openIssue, who } from './issues-view'
 import type { Row } from './model'
@@ -98,13 +98,13 @@ export function issuesTab($: EngineInterface, ctx: DeskContext): Tab {
   }
   const groups =
     state.groupBy === 'subject'
-      ? [...bySubject].sort((a, b) => b[1].length - a[1].length).map(([title, list]) => ({ id: title, title, color: COLOR.purple, items: list.map(issueItem), isFolded: false }))
+      ? [...bySubject].sort((a, b) => b[1].length - a[1].length).map(([title, list]) => ({ id: title, title, color: COLOR.purple, items: list.map(issueItem), isFolded: isFolded(ctx, title) }))
       : ORDER.map(one => ({
           id: one,
           title: TITLES[one],
           color: TONE[one],
           items: [...model.groups[one].map(issueItem), ...(one === 'needs' ? model.loose.map(prItem) : [])],
-          isFolded: one === 'backlog' && !state.isBacklogOpen,
+          isFolded: isFolded(ctx, TITLES[one]),
         })).filter(one => one.items.length > 0)
   const entries: Entry[] = groups.flatMap(one => (one.isFolded ? [] : one.items)).map(({ id, open }) => ({ id, open }))
   const current = cursorId(entries, state.cursor)
@@ -116,15 +116,7 @@ export function issuesTab($: EngineInterface, ctx: DeskContext): Tab {
       {notice}
       {groups.map((one, i) => (
         <Box flexDirection="column">
-          {one.id === 'backlog' && state.groupBy === 'status' ? (
-            <Box marginTop={i === 0 ? 0 : 1}>
-              <Button key="backlog-toggle" plain hover={hover('backlog-toggle')} onPress={() => setDesk($, { isBacklogOpen: !state.isBacklogOpen })}>
-                <Text bold color={one.color}>{`${one.title} ${state.isBacklogOpen ? '▾' : '▸'} ${one.items.length}`}</Text>
-              </Button>
-            </Box>
-          ) : (
-            group(ctx, one.title, one.items.length, one.color, i === 0)
-          )}
+          {group($, ctx, one.title, one.items.length, one.color, i === 0)}
           {!one.isFolded &&
             one.items.map(item => {
               const built = item.build()

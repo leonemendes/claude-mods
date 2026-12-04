@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { hover } from '../sessions'
 
-import { cursorId, group } from './card'
+import { cursorId, group, isFolded } from './card'
 import type { Entry, KeyDef, Tab } from './card'
 import { expandHome, homeDir } from './config'
 import { readDesk, setData, setDesk, withBusy } from './state'
@@ -85,7 +85,7 @@ export function todosTab($: EngineInterface, ctx: DeskContext, isGlobal: boolean
     { title: isGlobal ? 'Global' : ctx.project.name, rows: sorted(todos.filter(one => one.project === owner)) },
     ...(isGlobal && ctx.state.isProjectTodosShown ? projects.map(name => ({ title: name, rows: sorted(todos.filter(one => one.project === name)) })).filter(one => one.rows.length > 0) : []),
   ]
-  const entries: Entry[] = groups.flatMap(one => one.rows).map(one => ({ id: `todo:${one.id}`, open: () => toggleTodo($, one.id) }))
+  const entries: Entry[] = groups.filter(one => !isFolded(ctx, one.title)).flatMap(one => one.rows).map(one => ({ id: `todo:${one.id}`, open: () => toggleTodo($, one.id) }))
   const current = cursorId(entries, ctx.state.cursor)
   const done = todos.filter(one => one.project === owner && one.isDone)
 
@@ -129,8 +129,8 @@ export function todosTab($: EngineInterface, ctx: DeskContext, isGlobal: boolean
       />
       {groups.map((one, i) => (
         <Box flexDirection="column">
-          {group(ctx, one.title, one.rows.filter(todo => !todo.isDone).length, i === 0 ? COLOR.text : COLOR.purple, false)}
-          {one.rows.length === 0 ? <Text color={COLOR.dim}>{'  Nothing to do.'}</Text> : one.rows.map(row)}
+          {group($, ctx, one.title, one.rows.filter(todo => !todo.isDone).length, i === 0 ? COLOR.text : COLOR.purple, false)}
+          {isFolded(ctx, one.title) ? null : one.rows.length === 0 ? <Text color={COLOR.dim}>{'  Nothing to do.'}</Text> : one.rows.map(row)}
         </Box>
       ))}
       {done.length > 0 && (

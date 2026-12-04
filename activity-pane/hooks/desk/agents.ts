@@ -6,6 +6,7 @@ import { readAgents } from '../sessions'
 
 import { mentions } from './classify'
 import type { ChatLine, DeskData, DeskIssue, DeskRepo, LinkedAgent, ReviewFinding } from './types'
+import { deskName } from './ui'
 
 const AGENT_ID = /^[0-9a-f]{8}$/
 const RUN_TIMEOUT_MS = 60_000
@@ -14,8 +15,10 @@ const PEEK_STEPS = 6
 const PEEK_TEXT = 12
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const CHAT_ROWS = 800
+const CHAT_BYTES = 3_000_000
 const CHAT_KEEP = 16
 const CHAT_TIMEOUT_MS = 10_000
+export const DESK_NOTE = '[The user typed this in the Issue Desk chat, which shows your transcript. It is the user, not another session: answer in your own reply and send nothing back to the relaying session.]\n\n'
 const PEER = /<cross-session-message[^>]*>\n?([\s\S]*?)\n?<\/cross-session-message>/
 const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g
 const TAG = /<[^>]+>/g
@@ -51,7 +54,7 @@ export function actPrompt(issue: DeskIssue, repo: DeskRepo): string {
 }
 
 export function actArgv(launch: string[], issue: DeskIssue, repo: DeskRepo, prompt: string = actPrompt(issue, repo)): string[] {
-  return ['claude', '--bg', '-n', `code · ${issue.key}`, ...launch, prompt]
+  return ['claude', '--bg', '-n', deskName(`code · ${issue.key}`), ...launch, prompt]
 }
 
 export async function pathExists($: EngineInterface, path: string): Promise<boolean> {
@@ -122,7 +125,7 @@ function chatLine(row: Row): ChatLine[] {
   if (row.isMeta && peer === undefined) return []
   const isTagged = peer === undefined && row.type === 'user' && raw.trimStart().startsWith('<')
   if (isTagged && !raw.includes('<command-name>')) return []
-  const text = (peer ?? (isTagged ? raw.replace(TAG, ' ').replace(/\s+/g, ' ') : raw)).trim()
+  const text = (peer ?? (isTagged ? raw.replace(TAG, ' ').replace(/\s+/g, ' ') : raw)).replace(DESK_NOTE.trim(), '').trim()
   if (text === '') return []
 
   return [{ role: row.type === 'user' ? 'you' : 'agent', text }]
@@ -188,7 +191,7 @@ export function chatLines(jsonl: string): ChatLine[] {
 
 async function transcriptTail($: EngineInterface, sessionId: string): Promise<string> {
   if (!SESSION_ID.test(sessionId)) return ''
-  const ran = await $.process.run(['/bin/zsh', '-c', `tail -n ${CHAT_ROWS} "$HOME"/.claude/projects/*/"$1".jsonl`, 'zsh', sessionId], { timeoutMs: CHAT_TIMEOUT_MS })
+  const ran = await $.process.run(['/bin/zsh', '-c', `tail -n ${CHAT_ROWS} "$HOME"/.claude/projects/*/"$1".jsonl | grep -v -e '"tool_use_id"' -e '"type":"tool_use"' -e '"type":"thinking"' | grep -E '"type":"(user|assistant)"' | tail -c ${CHAT_BYTES}`, 'zsh', sessionId], { timeoutMs: CHAT_TIMEOUT_MS })
 
   return ran.exitCode === 0 ? ran.stdout : ''
 }

@@ -14,6 +14,45 @@ exit 1`
 const SCRIPT = anyAccount(`gh pr view "$2" -R "$1" --json ${FIELDS}`)
 const BRANCH_SCRIPT = anyAccount('gh pr view --json url -q .url')
 const GH_SCRIPT = anyAccount('gh "$@"')
+const LOGINS = `$(gh auth status --json hosts --jq '.hosts["github.com"][].login' 2>/dev/null)`
+const PROBE = `for u in ${LOGINS}; do [ "\${u:l}" = "$1" ] && echo "$u" && exit 0; done
+for u in ${LOGINS}; do
+  GH_TOKEN="$(gh auth token --user "$u")" gh api "user/memberships/orgs/$1" --jq .state 2>/dev/null | grep -qx active && echo "$u" && exit 0
+done
+exit 1`
+const LOGIN = /^[A-Za-z0-9-]+$/
+const asAccount = (login: string) => `GH_TOKEN="$(gh auth token --user ${login})" gh "$@" 2>/dev/null && exit 0
+${GH_SCRIPT}`
+const accounts = new Map<string, Promise<string | null>>()
+
+export function ownerOf(args: string[]): string | null {
+  const at = args.findIndex(one => one === '-R' || one === '--repo' || one === '--owner')
+  const path = args[0] === 'api' ? args.find(one => one.startsWith('repos/')) : undefined
+  const owner = (at >= 0 ? (args[at + 1] ?? '').split('/')[0]! : (path?.split('/')[1] ?? '')).toLowerCase()
+
+  return LOGIN.test(owner) ? owner : null
+}
+
+async function findAccount($: EngineInterface, owner: string): Promise<string | null> {
+  try {
+    const ran = await $.process.run(['/bin/zsh', '-lc', PROBE, 'zsh', owner], { timeoutMs: TIMEOUT_MS })
+    const login = ran.exitCode === 0 ? ran.stdout.trim() : ''
+
+    return LOGIN.test(login) ? login : null
+  } catch {
+    return null
+  }
+}
+
+export function accountFor($: EngineInterface, owner: string): Promise<string | null> {
+  if (!accounts.has(owner)) {
+    const found = findAccount($, owner)
+    accounts.set(owner, found)
+    void found.then(login => login === null && accounts.delete(owner))
+  }
+
+  return accounts.get(owner)!
+}
 
 type Check = { conclusion?: string | null; state?: string | null; status?: string | null }
 
@@ -77,7 +116,9 @@ export function statusColor(status: PrStatus): string {
 
 export async function gh($: EngineInterface, args: string[], cwd?: string): Promise<string | null> {
   try {
-    const ran = await $.process.run(['/bin/zsh', '-lc', GH_SCRIPT, 'zsh', ...args], { cwd, timeoutMs: TIMEOUT_MS })
+    const owner = ownerOf(args)
+    const login = owner === null ? null : await accountFor($, owner)
+    const ran = await $.process.run(['/bin/zsh', '-lc', login === null ? GH_SCRIPT : asAccount(login), 'zsh', ...args], { cwd, timeoutMs: TIMEOUT_MS })
 
     return ran.exitCode === 0 ? ran.stdout : null
   } catch {

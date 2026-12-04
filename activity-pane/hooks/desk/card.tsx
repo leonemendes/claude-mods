@@ -11,7 +11,7 @@ export type Action = { id: string; label: string; color?: string; kind?: 'fill' 
 export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; hint?: string; actions?: Action[]; panel?: RenderChildren; side?: Action[]; below?: RenderChildren; trail?: RenderChildren; trailWidth?: number }
 export type KeyDef = { id: string; hotkey: string; label: string; onPress: () => unknown }
 
-export type Tab = { body: RenderChildren; entries: Entry[]; extra?: KeyDef[] }
+export type Tab = { body: RenderChildren; entries: Entry[]; extra?: KeyDef[]; isFill?: boolean }
 
 const META_WIDTH = 18
 const TITLE_MIN = 8
@@ -44,12 +44,20 @@ function headLine(ctx: DeskContext, one: Card, inner: number, background?: strin
   )
 }
 
-export function group(ctx: DeskContext, title: string, count: number, color: string | undefined, isFirst: boolean, hint = '') {
-  const { Box, Text } = ctx.ui
+const foldKey = (ctx: DeskContext, title: string): string => `${ctx.state.tab}:${title}`
+
+export const isFolded = (ctx: DeskContext, title: string): boolean => ctx.state.folded.includes(foldKey(ctx, title))
+
+export function group($: EngineInterface, ctx: DeskContext, title: string, count: number, color: string | undefined, isFirst: boolean, hint = '') {
+  const { Box, Button, Text } = ctx.ui
+  const key = foldKey(ctx, title)
+  const folded = ctx.state.folded.includes(key)
 
   return (
     <Box marginTop={isFirst ? 0 : 1} flexDirection="row" gap={2}>
-      <Text bold color={color}>{`${title} · ${count}`}</Text>
+      <Button key={`fold:${title}`} plain hover={hover(`fold:${title}`)} onPress={() => setDesk($, { folded: folded ? ctx.state.folded.filter(one => one !== key) : [...ctx.state.folded, key] })}>
+        <Text bold color={color}>{`${folded ? '▸' : '▾'} ${title} · ${count}`}</Text>
+      </Button>
       {hint !== '' && <Text color={COLOR.dim}>{hint}</Text>}
     </Box>
   )
@@ -118,8 +126,7 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
   )
 }
 
-export function keyLine($: EngineInterface, ctx: DeskContext, entries: Entry[], current: string | undefined, extra: KeyDef[], onNext: () => unknown, onTab: () => unknown) {
-  const { Box, Button, Text } = ctx.ui
+export function keyDefs($: EngineInterface, entries: Entry[], current: string | undefined, extra: KeyDef[], onNext: () => unknown, onTab: () => unknown): KeyDef[] {
   const at = Math.max(0, entries.findIndex(one => one.id === current))
   const step = (by: number) => () => setDesk($, { cursor: entries[(at + by + entries.length) % entries.length]!.id })
   const move: KeyDef[] =
@@ -130,7 +137,28 @@ export function keyLine($: EngineInterface, ctx: DeskContext, entries: Entry[], 
           { id: 'up', hotkey: 'u', label: '↑', onPress: step(-1) },
           { id: 'open-row', hotkey: 'o', label: 'open', onPress: () => entries[at]!.open() },
         ]
-  const defs: KeyDef[] = [...move, { id: 'next-tab', hotkey: ']', label: 'tab', onPress: onTab }, { id: 'next-project', hotkey: 'n', label: 'project', onPress: onNext }, ...extra]
+
+  return [...move, { id: 'next-tab', hotkey: ']', label: 'tab', onPress: onTab }, { id: 'next-project', hotkey: 'n', label: 'project', onPress: onNext }, ...extra]
+}
+
+export function keyRows(defs: KeyDef[], width: number): number {
+  let rows = 1
+  let used = -2
+  for (const one of defs) {
+    const size = [...`${one.hotkey}: ${one.label}`].length
+    if (used + 2 + size > width && used > 0) {
+      rows += 1
+      used = size
+    } else {
+      used += 2 + size
+    }
+  }
+
+  return rows
+}
+
+export function keyLine(ctx: DeskContext, defs: KeyDef[]) {
+  const { Box, Button, Text } = ctx.ui
 
   return (
     <Box flexDirection="row" columnGap={2} flexWrap="wrap">

@@ -7,6 +7,8 @@ export type ProjectModel = {
   issueCount: number
   openPrs: DeskPr[]
   watched: DeskPr[]
+  reviewed: DeskPr[]
+  team: DeskPr[]
   mentions: DeskPr[]
   review: DeskPr[]
   loose: DeskPr[]
@@ -48,10 +50,12 @@ export function buildProject(project: DeskProject, data: DeskData, agents: Linke
     issueCount: issues.length,
     openPrs,
     watched: openPrs.filter(one => one.mine || one.asksMe),
+    reviewed: openPrs.filter(one => one.reviewedByMe),
+    team: openPrs.filter(one => !one.mine && !one.asksMe && !one.reviewedByMe),
     mentions,
     review,
     loose,
-    needs: groups.needs.length + loose.length,
+    needs: groups.needs.length + loose.length + review.length,
     agents: agents.filter(one => one.issue !== null && seen.has(one.issue)),
     issuesError,
   }

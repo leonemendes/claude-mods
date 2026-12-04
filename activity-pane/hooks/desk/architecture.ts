@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { pathExists } from './agents'
 import { expandHome, homeDir } from './config'
 import type { ArchState, DeskPr, DeskRepo, NoteKind } from './types'
+import { deskName } from './ui'
 
 const GIT_TIMEOUT_MS = 20_000
 const CHECK_TIMEOUT_MS = 60_000
@@ -101,8 +102,8 @@ export async function mapUrl($: EngineInterface): Promise<string | null> {
   }
 }
 
-function launchArgv(launch: string[], name: string, prompt: string): string[] {
-  return ['claude', '--bg', '-n', name, ...launch, prompt]
+export function launchArgv(launch: string[], name: string, prompt: string): string[] {
+  return ['claude', '--bg', '-n', deskName(name), ...launch, prompt]
 }
 
 export const syncArgv = (launch: string[], repoName: string): string[] => launchArgv(launch, `arch · ${repoName} sync`, '/h-architecture sync, then publish')
@@ -117,7 +118,8 @@ export const reviewTarget = (name: string): string => name.replace(TAGS, '')
 export const isReview = (name: string): boolean => REVIEW_TARGET.test(reviewTarget(name))
 export const findReviewer = <A extends { name: string }>(agents: A[], pr: DeskPr): A | undefined => agents.find(one => reviewTarget(one.name) === reviewTarget(reviewName(pr)))
 
-export const reviewArgv = (launch: string[], pr: DeskPr): string[] => launchArgv(launch, reviewName(pr), `/code-review https://github.com/${pr.repo}/pull/${pr.number}`)
+export const reviewArgv = (launch: string[], pr: DeskPr, note = '', draft = ''): string[] =>
+  launchArgv(launch, reviewName(pr), `/code-review https://github.com/${pr.repo}/pull/${pr.number}${note.trim() === '' ? '' : `\n\nNote from the user for this review: ${note.trim()}`}${draft === '' ? '' : `\n\n${draft}`}`)
 
 export const approveArgs = (pr: DeskPr): string[] => ['pr', 'review', String(pr.number), '-R', pr.repo, '--approve']
 export const mergeArgs = (pr: DeskPr): string[] => ['pr', 'merge', String(pr.number), '-R', pr.repo, '--squash']

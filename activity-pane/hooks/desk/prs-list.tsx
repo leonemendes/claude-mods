@@ -4,12 +4,11 @@ import { openUrl } from '../prs'
 import { hover } from '../sessions'
 
 import { findReviewer } from './architecture'
-import { card, cursorId, group } from './card'
+import { card, cursorId, group, isFolded } from './card'
 import type { Action, Card, Entry, KeyDef, Tab } from './card'
 import { linkPr } from './classify'
-import { detail, mergedPrs, noteBox, prActions, prKey, prLinks, prSide, reviewAction, reviewPanel, reviewTag } from './prs-view'
+import { cardPanel, detail, mergedPrs, noteBox, prActions, prKey, prLinks, prSide, reviewAction, reviewTag } from './prs-view'
 import { pressApprove, syncMap } from './pr-actions'
-import { chatBox } from './agents-view'
 import { setDesk } from './state'
 import { stripTag, subjectOf } from './subject'
 import { CHECK, COLOR, clip, launchFor } from './ui'
@@ -104,11 +103,11 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
   const { Box, Button, Text } = ctx.ui
   const { state } = ctx
   const merged = mergedPrs(ctx)
-  const chosen = [...ctx.model.watched, ...ctx.model.mentions, ...merged.map(one => one.pr)].find(one => `pr:${prKey(one)}` === state.selected)
+  const chosen = [...ctx.model.watched, ...ctx.model.reviewed, ...ctx.model.team, ...ctx.model.mentions, ...merged.map(one => one.pr)].find(one => `pr:${prKey(one)}` === state.selected)
   if (chosen) return { body: detail($, ctx, chosen), entries: [] }
   const open = (pr: DeskPr) => () => setDesk($, { selected: `pr:${prKey(pr)}`, confirm: null })
   const bySubject = new Map<string, DeskPr[]>()
-  for (const pr of ctx.model.watched) {
+  for (const pr of ctx.model.openPrs) {
     const subject = subjectOf(`pr:${prKey(pr)}`, pr.title, ctx.data.subjects)
     bySubject.set(subject, [...(bySubject.get(subject) ?? []), pr])
   }
@@ -118,34 +117,42 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
       : [
           { title: 'Needs your review', color: COLOR.amber, rows: ctx.model.watched.filter(one => one.asksMe).map(pr => ({ pr, arch: undefined as ArchState | undefined })) },
           { title: 'Yours', color: COLOR.text, rows: ctx.model.watched.filter(one => one.mine && !one.asksMe).map(pr => ({ pr, arch: undefined as ArchState | undefined })) },
+          { title: 'Reviewed by you', color: COLOR.dim, rows: ctx.model.reviewed.map(pr => ({ pr, arch: undefined as ArchState | undefined })) },
+          { title: 'Team', color: COLOR.text, rows: ctx.model.team.filter(one => state.isTeamDraftsOpen || !one.isDraft).map(pr => ({ pr, arch: undefined as ArchState | undefined })) },
         ]
+  const teamDrafts = state.groupBy === 'subject' ? 0 : ctx.model.team.filter(one => one.isDraft).length
   const known = merged.some(one => one.arch !== undefined)
   const hidden = Math.max(0, merged.length - MERGED_SHOWN)
   const mentionGroup = { title: 'Mentions this project', color: COLOR.dim, rows: ctx.model.mentions.map(pr => ({ pr, arch: undefined as ArchState | undefined })) }
   const stacked = [...groups, mentionGroup].map(one => ({ ...one, rows: stackOrder(one.rows, ctx.model.openPrs) }))
-  const all = [...stacked, ...(merged.length === 0 ? [] : [{ title: known ? 'Merged · architecture' : 'Merged', color: COLOR.text, rows: (state.isMergedOpen ? merged : merged.slice(0, MERGED_SHOWN)).map(one => ({ ...one, depth: 0 })) }])].filter(one => one.rows.length > 0)
+  const all = [...stacked, ...(merged.length === 0 ? [] : [{ title: known ? 'Merged · architecture' : 'Merged', color: COLOR.text, rows: (state.isMergedOpen ? merged : merged.slice(0, MERGED_SHOWN)).map(one => ({ ...one, depth: 0 })) }])].filter(one => one.rows.length > 0 || (one.title === 'Team' && teamDrafts > 0))
   const failures = ctx.project.repos.flatMap(repo => (ctx.data.repos[repo.slug]?.error ? [ctx.data.repos[repo.slug]!.error!] : []))
   const errors = failures.map(one => <Text color={COLOR.dim}>{one}</Text>)
   if (all.length === 0) return { body: failures.length > 0 ? <Box flexDirection="column">{errors}</Box> : <Text dimColor>No watched PRs.</Text>, entries: [] }
-  const entries: Entry[] = all.flatMap(one => one.rows).map(({ pr }) => ({ id: `pr:${prKey(pr)}`, open: open(pr) }))
+  const entries: Entry[] = all.filter(one => !isFolded(ctx, one.title)).flatMap(one => one.rows).map(({ pr }) => ({ id: `pr:${prKey(pr)}`, open: open(pr) }))
   const current = cursorId(entries, state.cursor)
 
   const body = (
     <Box flexDirection="column">
       {all.map((one, i) => (
         <Box flexDirection="column">
-          {group(ctx, one.title, one.title.startsWith("Merged") ? merged.length : one.rows.length, one.color, i === 0)}
+          {group($, ctx, one.title, one.title.startsWith("Merged") ? merged.length : one.title === 'Team' ? ctx.model.team.length : one.rows.length, one.color, i === 0)}
           {one.title.startsWith('Merged') && known && <Text color={COLOR.dim}>{clip(ARCH_KEY, ctx.width)}</Text>}
-          {one.rows.map(({ pr, arch, depth }) => {
+          {!isFolded(ctx, one.title) && one.rows.map(({ pr, arch, depth }) => {
             const actions = prActions($, ctx, pr)
             const reviewer = findReviewer(ctx.agents, pr)
             const archActions = arch === 'unsynced' ? syncAction($, ctx, pr) : []
-            const tag = reviewer === undefined ? undefined : reviewTag(ctx, reviewer)
-            const built = { ...prCard(ctx, pr, arch, depth), trail: tag && <Text color={tag.color}>{tag.text}</Text>, trailWidth: tag?.text.length, actions: arch === undefined ? [...actions, ...prSide($, ctx, pr)] : archActions, side: prLinks($, pr).map(link => ({ ...link, kind: 'link' as const })), panel: reviewPanel($, ctx, pr), below: noteBox($, ctx, pr) ?? (reviewer === undefined ? undefined : chatBox($, ctx, reviewer)) }
+            const tag = ctx.drafts[prKey(pr)] ? { text: '◆ review ready', color: COLOR.green } : reviewer === undefined ? undefined : reviewTag(ctx, reviewer)
+            const built = { ...prCard(ctx, pr, arch, depth), trail: tag && <Text color={tag.color}>{tag.text}</Text>, trailWidth: tag?.text.length, actions: arch === undefined ? [...actions, ...prSide($, ctx, pr)] : archActions, side: prLinks($, pr).map(link => ({ ...link, kind: 'link' as const })), panel: cardPanel($, ctx, pr), below: noteBox($, ctx, pr) }
 
             return card(ctx, built, built.id === current, () => (built.id === current ? open(pr)() : setDesk($, { cursor: built.id })))
           })}
-          {one.title.startsWith('Merged') && hidden > 0 && (
+          {one.title === 'Team' && teamDrafts > 0 && !isFolded(ctx, one.title) && (
+            <Button key="team-drafts-toggle" plain hover={hover('team-drafts-toggle')} onPress={() => setDesk($, { isTeamDraftsOpen: !state.isTeamDraftsOpen })}>
+              <Text color={COLOR.dim}>{state.isTeamDraftsOpen ? '  ▾ hide drafts' : `  ▸ ${teamDrafts} drafts`}</Text>
+            </Button>
+          )}
+          {one.title.startsWith('Merged') && hidden > 0 && !isFolded(ctx, one.title) && (
             <Button key="merged-toggle" plain hover={hover('merged-toggle')} onPress={() => setDesk($, { isMergedOpen: !state.isMergedOpen })}>
               <Text color={COLOR.dim}>{state.isMergedOpen ? '  ▾ show fewer' : `  ▸ ${hidden} more merged`}</Text>
             </Button>

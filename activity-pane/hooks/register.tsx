@@ -7,11 +7,13 @@ import { refreshAgenda, tickNow } from './agenda'
 import { drawTable, hash, parseBlocks } from './blocks'
 import { buildDiff } from './diff'
 import type { Block } from './blocks'
-import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
+import { ANCHOR, footerSlot, hasAnchor, layoutShape, slotLeft, writeFooter } from './footer'
+import { chatReport } from './desk/chat-report'
 import { refreshDesk, REFRESH_MS } from './desk/refresh'
 import { readNeeds } from './desk/state'
 import { deskPane } from './desk/view'
 import { chatScroll, disarm } from './desk/agents-view'
+import { pageScroll } from './desk/page-scroll'
 import { replyIcon } from './icon'
 import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
 import { branchPrUrl, fetchStatus, lineCounts, openUrl, statusColor } from './prs'
@@ -251,9 +253,22 @@ async function sendRun($: EngineInterface, id: string, cmd: string): Promise<voi
 
 const AGENDA_REFRESH_MS = 5 * 60_000
 const TICK_MS = 60_000
+const LAYOUT_POLL_MS = 1_000
 const LARGEST = { rows: 1000, columns: 1000 }
 const SHORTCUT_HINT = /^\([^)]*\)\s*(·\s*)?/
 const PR_PILL = /\s*·\s*PR #\d+/
+// A full-width hint pushes SessionMode, and every footer button anchored on it, below the hint line; same reserve as statusline.ts.
+const HINT_RESERVE = 7
+// shortcut: the engine draws these labels before the hint and does not pass them; re-measure if a mode label changes.
+const MODE_LABELS: Record<string, string> = {
+  default: '',
+  plan: '⏸ plan mode on · ',
+  acceptEdits: '⏵⏵ accept edits on · ',
+  auto: '⏵⏵ auto mode on · ',
+  bypassPermissions: '⏵⏵ bypass permissions on · ',
+}
+const modeLabelWidth = (mode: string | undefined): number =>
+  [...(MODE_LABELS[mode ?? ''] ?? MODE_LABELS.bypassPermissions!)].length
 
 const FOOTER_GAP = 2
 const DESK_MAX = 99
@@ -265,7 +280,7 @@ async function footerLabels($: EngineInterface): Promise<Labels> {
   const pulls = (await read($, prs)).length
   const needs = await readNeeds($)
 
-  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: (needs > 0 ? `Desk ${Math.min(needs, DESK_MAX)} ●` : 'Desk ›'), needs: needs > 0 }
+  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: (needs > 0 ? `Desk ${Math.min(needs, DESK_MAX)} ● ›` : 'Desk ›'), needs: needs > 0 }
 }
 
 const footerWidth = (labels: Labels) => labels.desk.length
@@ -274,8 +289,11 @@ async function isPaneShown($: EngineInterface, id: string = PANE): Promise<boole
   return (await $.ui.panes().catch(() => [])).some(one => one.id === id && one.isShown)
 }
 
-async function syncFooter($: EngineInterface): Promise<void> {
-  await writeFooter($, footerWidth(await footerLabels($)))
+let writtenWidth = -1
+
+async function syncFooter($: EngineInterface, width?: number): Promise<void> {
+  writtenWidth = width ?? footerWidth(await footerLabels($))
+  await writeFooter($, writtenWidth)
 }
 
 async function togglePane($: EngineInterface, id: string = PANE): Promise<void> {
@@ -346,6 +364,13 @@ export const register: Register = on => {
     void refreshAgenda($, () => syncFooter($))
     $.clock.every(AGENDA_REFRESH_MS, () => refreshAgenda($, () => syncFooter($)))
     $.clock.every(TICK_MS, () => tickNow($).then(() => syncFooter($)))
+    let shape = await layoutShape($)
+    $.clock.every(LAYOUT_POLL_MS, async () => {
+      const now = await layoutShape($)
+      if (now === shape) return
+      shape = now
+      $.ui.invalidate('ui.render')
+    })
     $.clock.every(STATUS_REFRESH_MS, async () => {
       if (await isPaneShown($, PR_PANE)) {
         await refreshStatus($)
@@ -380,7 +405,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: DESK_PANE }, ($, e) => deskPane($, e))
-  on('ui.scroll', { component: 'Pane', requestId: DESK_PANE }, ($, e, next) => chatScroll($, e, next))
+  on('ui.scroll', { component: 'Pane', requestId: DESK_PANE }, ($, e, next) => chatScroll($, e, inner => pageScroll($, inner, next)))
   on('ui.press', { plugin: 'activity-pane' }, ($, e, next) => disarm($, e, next))
 
   on('ui.open', async ($, e, next) => {
@@ -574,6 +599,7 @@ export const register: Register = on => {
       </Box>
     )
     const label = { length: footerWidth(labels) }
+    if (label.length !== writtenWidth) void syncFooter($, label.length)
     const slot = await footerSlot($, 'activity')
     const columns = e.viewport?.columns
 
@@ -596,8 +622,11 @@ export const register: Register = on => {
     )
   })
 
-  on('ui.render', { component: 'PromptHint' }, ($, e, next) => {
-    const hint = e.props.hint.replace(SHORTCUT_HINT, '').replace(PR_PILL, '')
+  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
+    const chars = [...e.props.hint.replace(SHORTCUT_HINT, '').replace(PR_PILL, '')]
+    const mode = (await $.state.get({ plugin: 'engine', key: 'mode' }).catch(() => undefined))?.value
+    const room = (e.viewport?.columns ?? Infinity) - HINT_RESERVE - modeLabelWidth(mode)
+    const hint = chars.length > room ? `${chars.slice(0, Math.max(0, room - 1)).join('')}…` : chars.join('')
 
     return e.surface === 'terminal' && hint !== '' ? next({ ...e, props: { ...e.props, hint } }) : next(e)
   })
@@ -716,4 +745,5 @@ export const register: Register = on => {
   })()))
 
   sessions(on)
+  chatReport(on)
 }

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { actArgv, chatLines, linkAgents, peek, tablesAsLists } from '../hooks/desk/agents'
+import { DESK_NOTE, actArgv, chatLines, linkAgents, peek, tablesAsLists } from '../hooks/desk/agents'
 import { slashMatches } from '../hooks/desk/slash'
 import { linkPr } from '../hooks/desk/classify'
 
@@ -64,7 +64,7 @@ test('a PR links to an issue by branch or by key in the branch name', () => {
 test('the act command is an argv with the key, repo and branch, never the title or a shell string', () => {
   const issue = deskIssue({ title: 'Secret title words' })
   const argv = actArgv(['--model', 'sonnet'], issue, { slug: 'acme/app', path: REPO })
-  expect(argv.slice(0, 7)).toEqual(['claude', '--bg', '-n', 'code · ACME-12', '--model', 'sonnet', argv[6]])
+  expect(argv.slice(0, 7)).toEqual(['claude', '--bg', '-n', 'desk · code · ACME-12', '--model', 'sonnet', argv[6]])
   expect(argv.at(-1)).toBe(`Work on Linear issue ACME-12. Read it with the Linear connector first. Repo: ${REPO}. Make a worktree named acme-12 on branch sam/acme-12-fix. Stop at a draft PR.`)
   expect(argv.join(' ')).not.toContain(issue.title)
   expect(argv).not.toContain('-lc')
@@ -103,7 +103,7 @@ test('Act opens a confirm view with the repo picker and prompt, and runs nothing
   await ui.press({ key: 'act-go' })
   expect(started(f)).toHaveLength(1)
   expect(started(f)[0]!.cwd).toBe('/home/u')
-  expect(started(f)[0]!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'code · ACME-12'])
+  expect(started(f)[0]!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'desk · code · ACME-12'])
   await ui.unmount()
 })
 
@@ -191,17 +191,21 @@ test('chat shows the agent transcript and sends straight to its session, not thr
   await ui.press({ key: 'tab:agents' })
   await ui.press({ key: 'agent:aaaaaaaa:reply' })
   await wait(20)
-  expect(await hasText(ui, /Chat with code · ACME-12/)).toBe(true)
+  expect(await hasText(ui, /^code · ACME-12$/)).toBe(true)
   expect(await hasMarkdown(ui, /must not be cut/)).toBe(true)
   expect(await hasMarkdown(ui, /Because the id can be missing/)).toBe(true)
+  const tail = String(f.ran.find(one => String(one.argv[2] ?? '').startsWith('tail -n'))?.argv[2])
+  expect(tail).toContain(`grep -v -e '"tool_use_id"'`)
+  expect(tail).toMatch(/\| tail -c \d+$/)
   await ui.input({ key: 'agent-reply', text: 'Fix it in this PR.', kind: 'submit' })
   await wait(20)
   expect(sent).toHaveLength(1)
-  expect(sent[0].text).toBe('Fix it in this PR.')
+  expect(sent[0].text).toBe(`${DESK_NOTE}Fix it in this PR.`)
+  expect(chatLines(JSON.stringify({ type: 'user', isMeta: true, message: { content: `<cross-session-message from="x">\n${DESK_NOTE}Fix it in this PR.\n</cross-session-message>` } }))).toEqual([{ role: 'you', text: 'Fix it in this PR.' }])
   expect(JSON.stringify(sent[0].to)).toContain(SESSION)
   expect(f.submitted).toHaveLength(0)
   expect(await hasMarkdown(ui, /Fix it in this PR/)).toBe(true)
-  expect(await hasText(ui, /Chat with code · ACME-12/)).toBe(true)
+  expect(await hasText(ui, /^code · ACME-12$/)).toBe(true)
   await ui.unmount()
 })
 
@@ -225,7 +229,7 @@ test('New agent on the Agents tab starts one background agent in the project rep
   await ui.input({ key: 'new-agent-prompt', text: 'Find why the build is slow.', kind: 'submit' })
   expect(started(f)).toHaveLength(1)
   expect(started(f)[0]!.argv.slice(0, 2)).toEqual(['claude', '--bg'])
-  expect(started(f)[0]!.argv).not.toContain('-n')
+  expect(started(f)[0]!.argv.slice(2, 4)).toEqual(['-n', 'desk · code · Find why the build is slow.'])
   expect(started(f)[0]!.argv.at(-1)).toBe('Find why the build is slow.')
   expect(started(f)[0]!.cwd).toBe(REPO)
   await wait(40)
@@ -270,27 +274,43 @@ test('an armed stop resets when anything else is pressed, and two presses in a r
   await ui.unmount()
 })
 
-test('a click outside an open chat closes it and keeps a typed draft for the next open; the close button closes it too', async ($, on) => {
+test('the chat opens as its own page, keeps a typed draft for the next open, and the close button or back closes it', async ($, on) => {
   const f = deskFakes(on)
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'tab:agents' })
   await ui.press({ key: 'agent:aaaaaaaa:reply' })
   expect(await inputNode(ui, 'agent-reply')).toBeDefined()
-  await ui.press({ key: 'new-agent' })
-  await wait(20)
-  expect(await inputNode(ui, 'agent-reply')).toBeUndefined()
-  await ui.press({ key: 'new-agent' })
-  await ui.press({ key: 'agent:aaaaaaaa:reply' })
+  expect(await keys(ui)).not.toContain('new-agent')
   await ui.input({ key: 'agent-reply', text: 'half a thought', kind: 'change' })
-  await ui.press({ key: 'new-agent' })
+  await ui.press({ key: 'chat-close' })
   await wait(20)
   expect(await inputNode(ui, 'agent-reply')).toBeUndefined()
-  await ui.press({ key: 'new-agent' })
+  expect(await keys(ui)).toContain('new-agent')
   await ui.press({ key: 'agent:aaaaaaaa:reply' })
   expect((await inputNode(ui, 'agent-reply')).props.value).toBe('half a thought')
-  await ui.press({ key: 'chat-close' })
+  await ui.press({ key: 'back' })
   await wait(20)
   expect(await inputNode(ui, 'agent-reply')).toBeUndefined()
   await ui.unmount()
 })
 
+
+test('the chat page shows a spinner under the messages while the agent works, and none once it waits', async ($, on) => {
+  const f = deskFakes(on)
+  const run = f.run
+  const extra = [{ id: 'dddddddd', sessionId: 'zz', name: 'code · ACME-12 tests', state: 'working', startedAt: Date.now() - 30_000, cwd: `${REPO}/.claude/worktrees/acme-12-tests` }]
+  f.run = (argv, cwd) => (argv.join(' ') === '/bin/zsh -lc claude agents --json' ? { exitCode: 0, stdout: agentsJson(extra) } : run(argv, cwd))
+  const ui = await mountLoaded($, f)
+  await wait(40)
+  await ui.press({ key: 'tab:agents' })
+  await ui.press({ key: 'agent:dddddddd' })
+  await ui.press({ key: 'agent:dddddddd:reply' })
+  await wait(20)
+  expect(await ui.findAll({ type: 'Progress' } as never)).toHaveLength(1)
+  await ui.press({ key: 'chat-close' })
+  await ui.press({ key: 'agent:aaaaaaaa' })
+  await ui.press({ key: 'agent:aaaaaaaa:reply' })
+  await wait(20)
+  expect(await ui.findAll({ type: 'Progress' } as never)).toHaveLength(0)
+  await ui.unmount()
+})

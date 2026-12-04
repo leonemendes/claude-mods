@@ -8,6 +8,7 @@ import { linkPr } from './classify'
 import { findReviewer } from './architecture'
 import { prGraphiteUrl, prUrl } from './github'
 import { pressApprove, pressMerge, reviewPr, sendNote } from './pr-actions'
+import { draftPanel } from './review-post'
 import { setDesk } from './state'
 import { CHECK, COLOR, clip, launchFor } from './ui'
 import type { DeskContext } from './ui'
@@ -42,7 +43,7 @@ export function reviewSummary(ctx: DeskContext, reviewer: LinkedAgent): string {
 
 export function reviewAction($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action {
   const reviewer = findReviewer(ctx.agents, pr)
-  if (reviewer === undefined) return { id: 'review', label: 'Review with Claude', kind: 'fill', color: COLOR.blue, onPress: () => reviewPr($, launchFor(ctx, 'review'), pr) }
+  if (reviewer === undefined) return { id: 'review', label: 'Review with Claude', kind: 'fill', color: COLOR.blue, onPress: () => setDesk($, { note: ctx.state.note?.key === prKey(pr) && ctx.state.note.kind === 'review' ? null : { key: prKey(pr), kind: 'review', text: '' } }) }
   const isOpen = ctx.state.reply?.id === reviewer.id
   const label = isOpen ? 'Close review' : isReviewing(reviewer) ? 'Reviewing' : 'See review'
 
@@ -64,13 +65,14 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
         {isOpen && pr.checks !== 'none' && <Text color={CHECK[pr.checks].color}>{` checks ${CHECK[pr.checks].mark}`}</Text>}
         {issue !== undefined && <Text color="suggestion">{` ${issue.issue.key}`}</Text>}
       </Text>
-      {reviewPanel($, ctx, pr)}
+      {cardPanel($, ctx, pr)}
       {isOpen && (
         <Box flexDirection="row" gap={2} marginTop={1}>
           <Button key="review" plain hotkey="r" hover={hover('review')} label={reviewAction($, ctx, pr).label} onPress={reviewAction($, ctx, pr).onPress} />
           <Button key="approve" plain hotkey="v" hover={hover('approve', 'success')} label="approve…" onPress={() => pressApprove($, pr)} />
         </Box>
       )}
+      {noteBox($, ctx, pr)}
       {ctx.state.confirm === `approve:${prKey(pr)}` && <Text color="warning">{`Approve #${pr.number}? Press v again to confirm.`}</Text>}
       <Box flexDirection="row" gap={2} marginTop={1}>
         <Button key="open-pr" plain hotkey="o" hover={hover('open-pr')} label="GitHub" onPress={() => openUrl($, prUrl(pr))} />
@@ -83,7 +85,7 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
 export function prSide($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action[] {
   const key = prKey(pr)
   const isMerging = ctx.state.confirm === `merge:${key}`
-  const open = (kind: NoteKind) => () => setDesk($, { note: ctx.state.note?.key === key && ctx.state.note.kind === kind ? null : { key, kind, text: '' } })
+  const open = (kind: NoteKind) => () => setDesk($, { note: ctx.state.note?.key === key && ctx.state.note.kind === kind ? null : { key, kind, text: ctx.drafts[key]?.body ?? '' } })
 
   return [
     { id: 'request', label: 'Request changes', kind: 'outline', color: COLOR.amber, onPress: open('request') },
@@ -96,7 +98,7 @@ export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
   const { Box, Input, Text } = ctx.ui
   const note = ctx.state.note
   if (!note || note.key !== prKey(pr)) return undefined
-  const label = note.kind === 'request' ? 'Request changes · posted as your review' : 'Comment · posted as you'
+  const label = note.kind === 'review' ? 'Note for Claude · optional, never posted · Enter starts the review' : `${note.kind === 'request' ? 'Request changes · posted as your review' : 'Comment · posted as you'}${ctx.drafts[note.key] ? ` with Claude's ${ctx.drafts[note.key]!.comments.length} inline comments` : ''}`
 
   return (
     <Box flexDirection="column" marginTop={1}>
@@ -105,9 +107,10 @@ export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
         key="pr-note"
         rows={3}
         value={note.text}
-        submitLabel={note.kind === 'request' ? 'request changes' : 'comment'}
+        submitLabel={note.kind === 'review' ? 'start review' : note.kind === 'request' ? 'request changes' : 'comment'}
         onInput={value => setDesk($, { note: { ...note, text: value } })}
-        onSubmit={value => sendNote($, note.kind, pr, value)}
+        placeholder={note.kind === 'review' ? 'What should Claude look at?' : undefined}
+        onSubmit={value => (note.kind === 'review' ? reviewPr($, launchFor(ctx, 'review'), pr, value) : sendNote($, note.kind, pr, value))}
       />
     </Box>
   )
@@ -127,6 +130,12 @@ export function prLinks($: EngineInterface, pr: DeskPr): Action[] {
     { id: 'github', label: 'GitHub ↗', onPress: () => openUrl($, prUrl(pr)) },
     { id: 'graphite', label: 'Graphite ↗', onPress: () => openUrl($, prGraphiteUrl(pr)) },
   ]
+}
+
+export function cardPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
+  const reviewer = findReviewer(ctx.agents, pr)
+
+  return draftPanel($, ctx, pr, reviewer && (() => toggleChat($, ctx, reviewer))) ?? reviewPanel($, ctx, pr)
 }
 
 export function reviewPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr) {

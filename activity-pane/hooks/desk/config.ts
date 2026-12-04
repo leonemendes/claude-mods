@@ -4,7 +4,8 @@ import type { ConfigResult, DeskProject, DeskRepo, RunKind, RunSetting } from '.
 
 export const CONFIG_FILE = '~/.claude/issue-desk.json'
 const WIDE_COLUMNS = 80
-export const RUN_KINDS: RunKind[] = ['review', 'act', 'sync', 'classify']
+export const RUN_KINDS: RunKind[] = ['review', 'act', 'sync', 'classify', 'manager']
+export const FALLBACK: Partial<Record<RunKind, RunSetting>> = { classify: { model: 'haiku' }, manager: { model: 'sonnet', effort: 'medium' } }
 export const MODELS = ['opus', 'sonnet', 'haiku', 'fable']
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh']
 
@@ -49,7 +50,7 @@ export function parseConfig(text: string, home = ''): ConfigResult {
     return [{ name: one.name, repos, linear: strings(one.linear) }]
   })
 
-  return { config: { projects: parsed, launch: strings((raw as { launch?: unknown }).launch).map(arg => expandHome(arg, home)), runs: parseRuns((raw as { runs?: unknown }).runs) } }
+  return { config: { projects: parsed, launch: strings((raw as { launch?: unknown }).launch).map(arg => expandHome(arg, home)), runs: parseRuns((raw as { runs?: unknown }).runs), managerDiffs: (raw as { managerDiffs?: unknown }).managerDiffs === true, githubLogins: strings((raw as { githubLogins?: unknown }).githubLogins) } }
 }
 
 export async function homeDir($: EngineInterface): Promise<string> {
@@ -63,6 +64,17 @@ export async function loadConfig($: EngineInterface): Promise<ConfigResult> {
   } catch {
     return { error: `Create ${CONFIG_FILE} with your projects to use the desk` }
   }
+}
+
+export async function saveDiffs($: EngineInterface, isOn: boolean): Promise<ConfigResult> {
+  const home = await homeDir($)
+  const path = expandHome(CONFIG_FILE, home)
+  const raw = JSON.parse(await $.fs.read(path)) as Record<string, unknown>
+  raw.managerDiffs = isOn
+  const text = `${JSON.stringify(raw, null, 2)}\n`
+  await $.fs.write(path, text)
+
+  return parseConfig(text, home)
 }
 
 export async function saveRun($: EngineInterface, kind: RunKind, run: RunSetting): Promise<ConfigResult> {

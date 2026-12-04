@@ -4,8 +4,9 @@ import { FAILED, PASSED, gh } from '../prs'
 
 import type { DeskPr } from './types'
 
-const OPEN_FIELDS = 'number,title,author,headRefName,baseRefName,isDraft,reviewDecision,statusCheckRollup,additions,deletions,changedFiles'
-const MERGED_FIELDS = `${OPEN_FIELDS},mergedAt,mergeCommit`
+const BASE_FIELDS = 'number,title,author,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,statusCheckRollup,additions,deletions,changedFiles'
+const OPEN_FIELDS = `${BASE_FIELDS},reviewRequests,latestReviews`
+const MERGED_FIELDS = `${BASE_FIELDS},mergedAt,mergeCommit`
 const MERGED_LIMIT = 8
 const OPEN_LIMIT = 200
 const MENTION_LIMIT = 20
@@ -24,6 +25,8 @@ function checksOf(rollup: Check[] | null): DeskPr['checks'] {
 
 function toPr(raw: Raw, slug: string, logins: string[], asksMe: boolean): DeskPr {
   const author = String(raw.author?.login ?? '')
+  const isAsked = asksMe || (Array.isArray(raw.reviewRequests) ? raw.reviewRequests : []).some((one: Raw) => logins.includes(String(one?.login ?? '')))
+  const isReviewed = (Array.isArray(raw.latestReviews) ? raw.latestReviews : []).some((one: Raw) => logins.includes(String(one?.author?.login ?? '')))
 
   return {
     repo: slug,
@@ -39,7 +42,9 @@ function toPr(raw: Raw, slug: string, logins: string[], asksMe: boolean): DeskPr
     deletions: Number(raw.deletions ?? 0),
     changedFiles: Number(raw.changedFiles ?? 0),
     mine: logins.includes(author),
-    asksMe,
+    asksMe: isAsked,
+    reviewedByMe: isReviewed && !isAsked && !logins.includes(author),
+    ...(raw.headRefOid ? { head: String(raw.headRefOid) } : {}),
     ...(raw.mergedAt ? { mergedAt: String(raw.mergedAt) } : {}),
     ...(raw.mergeCommit?.oid ? { mergeCommit: String(raw.mergeCommit.oid) } : {}),
   }

@@ -44,6 +44,55 @@ test('the PRs tab lists my PR under Yours and a review request under Needs your 
   expect(((await ui.find({ type: 'Button', key: 'pr:acme/app#12' } as never)) as any).text).toContain('#12')
   const calls = f.ran.map(one => ghArgs(one.argv)).filter(Boolean) as string[][]
   expect(calls.some(args => args.join(' ').includes('-R acme/app --state open'))).toBe(true)
+  expect(await hasText(ui, /^1 ●$/)).toBe(true)
+  await ui.unmount()
+})
+
+test('teammates PRs show under Team with their drafts folded, and the drafts line unfolds them', async ($, on) => {
+  const kim = { author: { login: 'kim' } }
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
+  f.run = ghFake([prJson(12), prJson(20, kim), prJson(21, { ...kim, isDraft: true }), prJson(22, { ...kim, isDraft: true })])
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /Team/)).toBe(true)
+  expect(await hasText(ui, /▸ 2 drafts/)).toBe(true)
+  expect(await keys(ui)).toEqual(expect.arrayContaining(['pr:acme/app#12', 'pr:acme/app#20']))
+  expect(await keys(ui)).not.toContain('pr:acme/app#21')
+  await ui.press({ key: 'team-drafts-toggle' })
+  expect(await keys(ui)).toEqual(expect.arrayContaining(['pr:acme/app#21', 'pr:acme/app#22']))
+  expect(await hasText(ui, /▾ hide drafts/)).toBe(true)
+  await ui.press({ key: 'pr:acme/app#20' })
+  await ui.press({ key: 'pr:acme/app#20' })
+  expect(await hasText(ui, /Sample change 20/)).toBe(true)
+  await ui.unmount()
+})
+
+test('a review request read from the PR itself counts even when the search finds none, and a PR I reviewed sits under Reviewed by you', async ($, on) => {
+  const kim = { author: { login: 'kim' } }
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
+  f.run = ghFake([prJson(30, { ...kim, reviewRequests: [{ login: 'sam-work' }], latestReviews: [{ author: { login: 'joe' }, state: 'APPROVED' }] }), prJson(31, { ...kim, latestReviews: [{ author: { login: 'sam' }, state: 'COMMENTED' }] })], [])
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /Needs your review · 1/)).toBe(true)
+  expect(await hasText(ui, /Reviewed by you · 1/)).toBe(true)
+  expect(await hasText(ui, /Team/)).toBe(false)
+  const calls = f.ran.map(one => ghArgs(one.argv)).filter(Boolean) as string[][]
+  expect(calls.some(args => args.join(' ').includes('reviewRequests,latestReviews'))).toBe(true)
+  await ui.unmount()
+})
+
+test('every group header folds its rows and unfolds them again', async ($, on) => {
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
+  f.run = ghFake([prJson(12), prJson(20, { author: { login: 'kim' } })])
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await keys(ui)).toContain('pr:acme/app#20')
+  await ui.press({ key: 'fold:Team' })
+  expect(await keys(ui)).not.toContain('pr:acme/app#20')
+  expect(await keys(ui)).toContain('pr:acme/app#12')
+  expect(await hasText(ui, /▸ Team · 1/)).toBe(true)
+  await ui.press({ key: 'fold:Team' })
+  expect(await keys(ui)).toContain('pr:acme/app#20')
   await ui.unmount()
 })
 
