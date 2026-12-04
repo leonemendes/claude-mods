@@ -184,6 +184,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const onBack = () => (state.confirm !== null ? setDesk($, { confirm: null }) : state.selected !== null ? setDesk($, { selected: null }) : setDesk($, { project: null }))
   const out = ctx && content($, ctx)
   const isList = state.selected === null
+  const below = layout === 'columns' && ctx ? columnFooter($, ctx) : null
   const isPinned = e.props.placement === 'dock' || e.props.placement === 'full'
 
   const main = ctx && out && (
@@ -204,7 +205,12 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
       <Box flexDirection="row" gap={GUTTER}>
         <Box flexDirection="column" width={SIDE} flexShrink={0}>
           {projectsColumn($, { ui, data, state }, projects, models, current!.name, SIDE)}
-          <Box marginTop={1}>{columnFooter($, ctx!)}</Box>
+          {below !== null && (
+            <Box marginTop={1} flexDirection="column">
+              <Text color={COLOR.border}>{'─'.repeat(SIDE)}</Text>
+              {below}
+            </Box>
+          )}
         </Box>
         {main}
       </Box>

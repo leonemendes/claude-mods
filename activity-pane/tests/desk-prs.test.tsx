@@ -56,6 +56,23 @@ test('open PRs in other repos that mention a linked repo show in their own group
   await ui.unmount()
 })
 
+test('the merged list shows three, and a press on the more line unfolds the rest and folds them back', async ($, on) => {
+  const f = prFakes(on)
+  const gh = ghFake([prJson(12)], [], [merged(7), merged(6), merged(8), merged(5), merged(4)])
+  const base = f.run
+  f.run = argv => (ghArgs(argv)?.join(' ').includes('merged') ? gh(argv) : base(argv))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  const shown = async () => (await keys(ui)).filter(one => /^pr:acme\/app#[4-8]$/.test(one)).length
+  expect(await shown()).toBe(3)
+  expect(await hasText(ui, /▸ 2 more merged/)).toBe(true)
+  await ui.press({ key: 'merged-toggle' })
+  expect(await shown()).toBe(5)
+  await ui.press({ key: 'merged-toggle' })
+  expect(await shown()).toBe(3)
+  await ui.unmount()
+})
+
 test('the cursor PR card has clickable review, approve and link buttons', async ($, on) => {
   const f = prFakes(on)
   const ui = await mountLoaded($, f)

@@ -67,6 +67,7 @@ export type DeskUi = {
   draft: { key: string; text: string } | null
   repo: number
   isBacklogOpen: boolean
+  isMergedOpen: boolean
   logs: Record<string, string>
   groupBy: 'status' | 'subject'
   isClassifying: boolean
