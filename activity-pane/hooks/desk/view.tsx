@@ -203,7 +203,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const width = Math.max(30, e.props.bodyColumns)
   const data = await readData($)
   const state = await readDesk($)
-  if (data.at === null && !isRefreshing()) void refreshDesk($)
+  if (data.at === null) void refreshDesk($)
   if (data.todos === null) void loadTodos($)
   if (data.config === null) return titled(ui, 'Issue Desk', width, <Text dimColor>Loading…</Text>)
   if ('error' in data.config) return titled(ui, 'Issue Desk', width, <Text dimColor>{data.config.error}</Text>)

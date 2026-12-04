@@ -6,11 +6,23 @@ const FIELDS = 'title,state,isDraft,additions,deletions,reviewDecision,statusChe
 const TIMEOUT_MS = 30_000
 export const PASSED = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 export const FAILED = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
-const anyAccount = (view: string) => `${view} 2>/dev/null && exit 0
+export const RATE_LIMITED = 2
+export const GH_CACHE_DIR = '.claude/cache/desk-gh'
+export const BACKOFF_FILE = `${GH_CACHE_DIR}/backoff.json`
+const BACKOFF_MS = 5 * 60_000
+
+const ERR = `err=$(mktemp)
+trap 'rm -f "$err"' EXIT`
+const LIMITED = `grep -qi 'rate limit' "$err" && { cat "$err" >&2; exit ${RATE_LIMITED}; }`
+const tryAll = (view: string) => `${view} 2>"$err" && exit 0
+${LIMITED}
 for u in $(gh auth status --json hosts --jq '.hosts["github.com"][].login' 2>/dev/null); do
-  GH_TOKEN="$(gh auth token --user "$u")" ${view} 2>/dev/null && exit 0
+  GH_TOKEN="$(gh auth token --user "$u")" ${view} 2>"$err" && exit 0
+  ${LIMITED}
 done
 exit 1`
+const anyAccount = (view: string) => `${ERR}
+${tryAll(view)}`
 const SCRIPT = anyAccount(`gh pr view "$2" -R "$1" --json ${FIELDS}`)
 const BRANCH_SCRIPT = anyAccount('gh pr view --json url -q .url')
 const GH_SCRIPT = anyAccount('gh "$@"')
@@ -21,8 +33,10 @@ for u in ${LOGINS}; do
 done
 exit 1`
 const LOGIN = /^[A-Za-z0-9-]+$/
-const asAccount = (login: string) => `GH_TOKEN="$(gh auth token --user ${login})" gh "$@" 2>/dev/null && exit 0
-${GH_SCRIPT}`
+const asAccount = (login: string) => `${ERR}
+GH_TOKEN="$(gh auth token --user ${login})" gh "$@" 2>"$err" && exit 0
+${LIMITED}
+${tryAll('gh "$@"')}`
 const accounts = new Map<string, Promise<string | null>>()
 
 export function ownerOf(args: string[]): string | null {
@@ -114,11 +128,17 @@ export function statusColor(status: PrStatus): string {
   return status.review === 'APPROVED' ? 'success' : 'suggestion'
 }
 
+async function markRateLimited($: EngineInterface): Promise<void> {
+  const home = await $.env.get('HOME').catch(() => undefined)
+  if (home) await $.fs.write(`${home}/${BACKOFF_FILE}`, JSON.stringify({ until: Date.now() + BACKOFF_MS })).catch(() => undefined)
+}
+
 export async function gh($: EngineInterface, args: string[], cwd?: string): Promise<string | null> {
   try {
     const owner = ownerOf(args)
     const login = owner === null ? null : await accountFor($, owner)
     const ran = await $.process.run(['/bin/zsh', '-lc', login === null ? GH_SCRIPT : asAccount(login), 'zsh', ...args], { cwd, timeoutMs: TIMEOUT_MS })
+    if (ran.exitCode === RATE_LIMITED) await markRateLimited($)
 
     return ran.exitCode === 0 ? ran.stdout : null
   } catch {

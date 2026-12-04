@@ -101,6 +101,7 @@ export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
   const { Box, Input, Markdown, Text } = ctx.ui
   const note = ctx.state.note
   if (!note || note.key !== prKey(pr)) return undefined
+  if (note.kind !== 'review' && ctx.drafts[note.key]) return undefined
   const draft = note.kind === 'review' ? undefined : ctx.drafts[note.key]
   const what = note.kind === 'request' ? 'Request changes' : 'Comment'
   const label =

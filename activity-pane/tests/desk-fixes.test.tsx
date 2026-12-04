@@ -156,7 +156,7 @@ test('a repo that gh cannot read shows one dim line instead of No watched PRs', 
   f.run = () => undefined
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'tab:prs' })
-  expect(await hasText(ui, /gh could not read acme\/app \(often a short GitHub rate limit\)$/)).toBe(true)
+  expect(await hasText(ui, /^gh could not read acme\/app$/)).toBe(true)
   expect(await hasText(ui, /No watched PRs/)).toBe(false)
   await ui.unmount()
 })
@@ -203,7 +203,7 @@ test('gh calls scoped to an owner run as the account that belongs to that owner'
   await ui.press({ key: 'tab:prs' })
   const scoped = f.ran.filter(one => one.argv[0] === '/bin/zsh' && one.argv.includes('-R'))
   expect(scoped.length).toBeGreaterThan(0)
-  expect(scoped.every(one => one.argv[2]!.startsWith('GH_TOKEN="$(gh auth token --user sam-work)"'))).toBe(true)
+  expect(scoped.every(one => one.argv[2]!.split('\n')[2]!.startsWith('GH_TOKEN="$(gh auth token --user sam-work)" gh "$@"'))).toBe(true)
   expect(f.ran.filter(one => one.argv[2]?.includes('user/memberships/orgs'))).toHaveLength(1)
   await ui.unmount()
 })

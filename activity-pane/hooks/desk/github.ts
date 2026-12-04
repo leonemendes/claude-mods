@@ -73,11 +73,13 @@ export async function listOpenPrs($: EngineInterface, slug: string, logins: stri
   const base = ['pr', 'list', '-R', slug, '--state', 'open', '--limit', String(OPEN_LIMIT), '--json', OPEN_FIELDS]
   const all = parseList(await gh($, base))
   if (all === null) return null
-  const asking = parseList(await gh($, [...base, '--search', 'review-requested:@me'])) ?? []
-  const askingNumbers = new Set(asking.map(one => Number(one.number)))
+  const search = ['--search', 'review-requested:@me']
+  const asked = parseList(await gh($, ['pr', 'list', '-R', slug, '--state', 'open', '--limit', String(OPEN_LIMIT), '--json', 'number', ...search])) ?? []
+  const askingNumbers = new Set(asked.map(one => Number(one.number)))
   const known = new Set(all.map(one => Number(one.number)))
+  const missing = [...askingNumbers].some(number => !known.has(number)) ? (parseList(await gh($, [...base, ...search])) ?? []).filter(one => !known.has(Number(one.number))) : []
 
-  return [...all, ...asking.filter(one => !known.has(Number(one.number)))].map(one => toPr(one, slug, logins, askingNumbers.has(Number(one.number))))
+  return [...all, ...missing].map(one => toPr(one, slug, logins, askingNumbers.has(Number(one.number))))
 }
 
 export async function listMergedPrs($: EngineInterface, slug: string, logins: string[], limit = MERGED_LIMIT): Promise<DeskPr[]> {

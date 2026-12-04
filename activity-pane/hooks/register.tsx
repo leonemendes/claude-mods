@@ -383,7 +383,7 @@ export const register: Register = on => {
     })
     await startSessions($)
     if (e.isInteractive) {
-      void refreshDesk($).then(() => syncFooter($))
+      void isPaneShown($, DESK_PANE).then(isShown => refreshDesk($, !isShown)).then(() => syncFooter($))
     }
     void loadLinkHost($)
 
