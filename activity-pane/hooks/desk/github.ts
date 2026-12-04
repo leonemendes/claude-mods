@@ -4,7 +4,7 @@ import { FAILED, PASSED, gh } from '../prs'
 
 import type { DeskPr } from './types'
 
-const OPEN_FIELDS = 'number,title,author,headRefName,baseRefName,isDraft,reviewDecision,statusCheckRollup,additions,deletions,changedFiles'
+const OPEN_FIELDS = 'number,title,author,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,statusCheckRollup,additions,deletions,changedFiles'
 const MERGED_FIELDS = `${OPEN_FIELDS},mergedAt,mergeCommit`
 const MERGED_LIMIT = 8
 const OPEN_LIMIT = 200
@@ -40,6 +40,7 @@ function toPr(raw: Raw, slug: string, logins: string[], asksMe: boolean): DeskPr
     changedFiles: Number(raw.changedFiles ?? 0),
     mine: logins.includes(author),
     asksMe,
+    ...(raw.headRefOid ? { head: String(raw.headRefOid) } : {}),
     ...(raw.mergedAt ? { mergedAt: String(raw.mergedAt) } : {}),
     ...(raw.mergeCommit?.oid ? { mergeCommit: String(raw.mergeCommit.oid) } : {}),
   }
