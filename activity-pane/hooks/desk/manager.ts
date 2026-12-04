@@ -27,7 +27,7 @@ export const SUMMARY_SCHEMA = {
   properties: { objective: { type: 'string' }, waiting: ITEMS, moving: ITEMS, blocked: ITEMS, next: { type: 'array', items: { type: 'string' } } },
 }
 
-export const MANAGER_PROMPT = `You are the manager of one software project. Below is its state as JSON: Linear issues, open PRs, local review results (posted:false means the review was not sent to GitHub), and the work chats of its agents with their own summaries.
+export const MANAGER_PROMPT = `You are the manager of one software project. Below is its state as JSON: Linear issues, open PRs (with changed files, and a diff when the user allowed it), local review results (posted:false means the review was not sent to GitHub), and the work chats of its agents with their own summaries.
 Answer with JSON only: {"objective": one line on what the project is shipping now, "waiting": items that wait on the user (a question, an unposted review, a PR that asks for their review), "moving": items in progress, "blocked": items that cannot move, "next": up to 3 short actions for the user}.
 Each item is {"ref": a ref copied from the input, "title": short, "why": one short line}. At most ${MAX_ITEMS} items per list. Use only refs from the input; never invent work.`
 
