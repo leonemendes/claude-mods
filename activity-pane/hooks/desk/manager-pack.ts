@@ -23,7 +23,7 @@ export type PackDelta = { changed: Partial<Record<(typeof LISTS)[number], PackIt
 
 const short = (text: string | null): string => (text ?? '').slice(0, MAX_FIELD)
 
-export const isWorkChat = (name: string): boolean => !isReview(name) && !name.startsWith('arch ·')
+export const isWorkChat = (name: string): boolean => !isReview(name) && !/(^|· )arch · /.test(name)
 
 export const projectAgents = (project: DeskProject, model: ProjectModel, agents: LinkedAgent[]): LinkedAgent[] =>
   agents.filter(one => model.agents.includes(one) || project.repos.some(repo => (one.cwd ?? '').startsWith(repo.path)))

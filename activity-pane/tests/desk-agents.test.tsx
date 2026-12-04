@@ -64,7 +64,7 @@ test('a PR links to an issue by branch or by key in the branch name', () => {
 test('the act command is an argv with the key, repo and branch, never the title or a shell string', () => {
   const issue = deskIssue({ title: 'Secret title words' })
   const argv = actArgv(['--model', 'sonnet'], issue, { slug: 'acme/app', path: REPO })
-  expect(argv.slice(0, 7)).toEqual(['claude', '--bg', '-n', 'code · ACME-12', '--model', 'sonnet', argv[6]])
+  expect(argv.slice(0, 7)).toEqual(['claude', '--bg', '-n', 'desk · code · ACME-12', '--model', 'sonnet', argv[6]])
   expect(argv.at(-1)).toBe(`Work on Linear issue ACME-12. Read it with the Linear connector first. Repo: ${REPO}. Make a worktree named acme-12 on branch sam/acme-12-fix. Stop at a draft PR.`)
   expect(argv.join(' ')).not.toContain(issue.title)
   expect(argv).not.toContain('-lc')
@@ -103,7 +103,7 @@ test('Act opens a confirm view with the repo picker and prompt, and runs nothing
   await ui.press({ key: 'act-go' })
   expect(started(f)).toHaveLength(1)
   expect(started(f)[0]!.cwd).toBe('/home/u')
-  expect(started(f)[0]!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'code · ACME-12'])
+  expect(started(f)[0]!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'desk · code · ACME-12'])
   await ui.unmount()
 })
 
@@ -225,7 +225,7 @@ test('New agent on the Agents tab starts one background agent in the project rep
   await ui.input({ key: 'new-agent-prompt', text: 'Find why the build is slow.', kind: 'submit' })
   expect(started(f)).toHaveLength(1)
   expect(started(f)[0]!.argv.slice(0, 2)).toEqual(['claude', '--bg'])
-  expect(started(f)[0]!.argv).not.toContain('-n')
+  expect(started(f)[0]!.argv.slice(2, 4)).toEqual(['-n', 'desk · code · Find why the build is slow.'])
   expect(started(f)[0]!.argv.at(-1)).toBe('Find why the build is slow.')
   expect(started(f)[0]!.cwd).toBe(REPO)
   await wait(40)

@@ -3,6 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { DELTA_PROMPT, FULL_MS, isDue, managerRequest, packHash, parseSummary } from '../hooks/desk/manager'
 import { addNote, commentsOf, focusOf, knowledgeForModel, sectionOf, setComment, setFocus } from '../hooks/desk/knowledge'
 import { clampOffset } from '../hooks/desk/page-scroll'
+import { isWorkChat } from '../hooks/desk/manager-pack'
+import { isReview } from '../hooks/desk/architecture'
 import { MANAGER_GAP_MS, MAX_DIFF, cleanDiff, packDelta } from '../hooks/desk/manager-pack'
 
 import { CONFIG_PATH, fakes, ghArgs, ghFake, hasText, issueJson, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
@@ -359,4 +361,11 @@ test('a wheel tick in the docked pane moves only the content: the tab bar and ke
   await ui.press({ key: 'tab:manager' })
   expect(await shift(ui)).toBe(-4)
   await ui.unmount()
+})
+
+test('desk-tagged names keep their meaning: a tagged review is a review, a tagged arch run is not a work chat, a tagged code chat is', () => {
+  expect(isReview('desk · review · app#12')).toBe(true)
+  expect(isWorkChat('desk · arch · app sync')).toBe(false)
+  expect(isWorkChat('desk · code · ACME-12')).toBe(true)
+  expect(isWorkChat('code · ACME-12')).toBe(true)
 })

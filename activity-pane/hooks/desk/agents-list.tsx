@@ -9,7 +9,7 @@ import { act } from './agents'
 import { mentions } from './classify'
 import { slashList } from './slash'
 import { setDesk, withBusy } from './state'
-import { COLOR, clip, launchFor } from './ui'
+import { COLOR, clip, deskName, launchFor } from './ui'
 import type { DeskContext, Seg } from './ui'
 import type { LinkedAgent } from './types'
 
@@ -55,7 +55,7 @@ function startAgent($: EngineInterface, ctx: DeskContext, prompt: string) {
   if (repo === undefined || prompt.trim() === '') return
   return withBusy($, 'new-agent', async () => {
     try {
-      await act($, ['claude', '--bg', ...launchFor(ctx, 'act'), prompt.trim()], repo, repo.path)
+      await act($, ['claude', '--bg', '-n', deskName(`code · ${clip(prompt.trim().replace(/\s+/g, ' '), 40)}`), ...launchFor(ctx, 'act'), prompt.trim()], repo, repo.path)
       await setDesk($, { newAgent: null })
       $.ui.toast(`Started an agent in ${repo.slug}`)
     } catch (error) {
