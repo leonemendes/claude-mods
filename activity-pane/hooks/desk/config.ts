@@ -4,7 +4,8 @@ import type { ConfigResult, DeskProject, DeskRepo, RunKind, RunSetting } from '.
 
 export const CONFIG_FILE = '~/.claude/issue-desk.json'
 const WIDE_COLUMNS = 80
-export const RUN_KINDS: RunKind[] = ['review', 'act', 'sync', 'classify']
+export const RUN_KINDS: RunKind[] = ['review', 'act', 'sync', 'classify', 'manager']
+export const FALLBACK: Partial<Record<RunKind, RunSetting>> = { classify: { model: 'haiku' }, manager: { model: 'sonnet', effort: 'medium' } }
 export const MODELS = ['opus', 'sonnet', 'haiku', 'fable']
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh']
 

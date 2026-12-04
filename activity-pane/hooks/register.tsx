@@ -8,6 +8,7 @@ import { drawTable, hash, parseBlocks } from './blocks'
 import { buildDiff } from './diff'
 import type { Block } from './blocks'
 import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
+import { chatReport } from './desk/chat-report'
 import { refreshDesk, REFRESH_MS } from './desk/refresh'
 import { readNeeds } from './desk/state'
 import { deskPane } from './desk/view'
@@ -716,4 +717,5 @@ export const register: Register = on => {
   })()))
 
   sessions(on)
+  chatReport(on)
 }
