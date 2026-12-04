@@ -8,14 +8,19 @@ import { drawTable, hash, parseBlocks } from './blocks'
 import { buildDiff } from './diff'
 import type { Block } from './blocks'
 import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
+import { refreshDesk, REFRESH_MS } from './desk/refresh'
+import { readNeeds } from './desk/state'
+import { deskPane } from './desk/view'
 import { replyIcon } from './icon'
 import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
-import { branchPrUrl, fetchStatus, lineCounts, statusColor } from './prs'
+import { branchPrUrl, fetchStatus, lineCounts, openUrl, statusColor } from './prs'
 
 const PANE = 'activity'
 const TITLE = 'Files'
 const PR_PANE = 'prs'
 const PR_TITLE = 'PRs'
+const DESK_PANE = 'desk'
+const DESK_TITLE = 'Issue Desk'
 const KEEP = 200
 const BACK = 'back'
 const EDIT_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']
@@ -250,15 +255,20 @@ const SHORTCUT_HINT = /^\([^)]*\)\s*(·\s*)?/
 const PR_PILL = /\s*·\s*PR #\d+/
 
 const FOOTER_GAP = 2
+const DESK_MAX = 99
+const DESK_SLOT = `Desk ${DESK_MAX} ●`.length
 
-async function footerLabels($: EngineInterface): Promise<{ files: string; pulls: string }> {
+type Labels = { files: string; pulls: string; desk: string; needs: boolean }
+
+async function footerLabels($: EngineInterface): Promise<Labels> {
   const files = new Set((await read($, edits)).map(one => one.path)).size
   const pulls = (await read($, prs)).length
+  const needs = await readNeeds($)
 
-  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›' }
+  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: (needs > 0 ? `Desk ${Math.min(needs, DESK_MAX)} ●` : 'Desk ›').padEnd(DESK_SLOT), needs: needs > 0 }
 }
 
-const footerWidth = (labels: { files: string; pulls: string }) => labels.files.length + FOOTER_GAP + labels.pulls.length
+const footerWidth = (labels: Labels) => labels.files.length + FOOTER_GAP + labels.pulls.length + FOOTER_GAP + DESK_SLOT
 
 async function isPaneShown($: EngineInterface, id: string = PANE): Promise<boolean> {
   return (await $.ui.panes().catch(() => [])).some(one => one.id === id && one.isShown)
@@ -273,20 +283,15 @@ async function togglePane($: EngineInterface, id: string = PANE): Promise<void> 
     await $.ui.close({ id })
   } else {
     await closeOthers($, id)
-    await $.ui.open({ id, title: id === PR_PANE ? PR_TITLE : TITLE, focus: true, ...LARGEST })
+    await $.ui.open({ id, title: id === PR_PANE ? PR_TITLE : id === DESK_PANE ? DESK_TITLE : TITLE, focus: true, ...LARGEST })
+    if (id === DESK_PANE) {
+      void refreshDesk($).then(() => syncFooter($))
+    }
     if (id === PR_PANE) {
       void refreshStatus($)
     }
   }
   await syncFooter($)
-}
-
-async function openUrl($: EngineInterface, url: string): Promise<void> {
-  try {
-    await $.process.run(['open', url], { timeoutMs: 10_000 })
-  } catch {
-    $.ui.toast('Could not open the link')
-  }
 }
 
 async function openFile($: EngineInterface, path: string): Promise<void> {
@@ -336,6 +341,7 @@ function fitPath(path: string, width: number): string {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'activity', description: 'Open the Files pane: files Claude changed, click one for its diff' })
+    await $.command.register({ name: 'desk', description: 'Open the Issue Desk: projects with their issues, PRs and background agents' })
     void syncFooter($)
     void refreshAgenda($, () => syncFooter($))
     $.clock.every(AGENDA_REFRESH_MS, () => refreshAgenda($, () => syncFooter($)))
@@ -345,7 +351,15 @@ export const register: Register = on => {
         await refreshStatus($)
       }
     })
+    $.clock.every(REFRESH_MS, async () => {
+      if (await isPaneShown($, DESK_PANE)) {
+        await refreshDesk($)
+      }
+    })
     await startSessions($)
+    if (e.isInteractive) {
+      void refreshDesk($).then(() => syncFooter($))
+    }
     void loadLinkHost($)
 
     return next(e)
@@ -359,6 +373,14 @@ export const register: Register = on => {
     return { text: 'Files pane opened.' }
   })
 
+  on('command.run', { command: 'desk' }, async $ => {
+    await togglePane($, DESK_PANE)
+
+    return { text: 'Issue Desk toggled.' }
+  })
+
+  on('ui.render', { component: 'Pane', requestId: DESK_PANE }, ($, e) => deskPane($, e))
+
   on('ui.open', async ($, e, next) => {
     const opened = await next(e)
     await yieldToOtherPane($, e.id)
@@ -369,7 +391,7 @@ export const register: Register = on => {
   on('ui.close', async ($, e, next) => {
     const closed = await next(e)
     await popupClosed($, e.id)
-    if (e.id === PANE || e.id === PR_PANE) {
+    if (e.id === PANE || e.id === PR_PANE || e.id === DESK_PANE) {
       await syncFooter($)
     }
 
@@ -539,13 +561,16 @@ export const register: Register = on => {
     if (e.surface !== 'terminal') {
       return next(e)
     }
-    const { Box, Button } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const labels = await footerLabels($)
     const below = await withRowButtons($, e, await next(e))
     const button = (
       <Box flexDirection="row" gap={FOOTER_GAP}>
         <Button key="open-files" plain hover={hover('open-files')} label={labels.files} onPress={() => togglePane($)} />
         <Button key="open-prs" plain hover={hover('open-prs')} label={labels.pulls} onPress={() => togglePane($, PR_PANE)} />
+        <Button key="open-desk" plain hover={hover('open-desk', labels.needs ? 'warning' : undefined)} onPress={() => togglePane($, DESK_PANE)}>
+          <Text color={labels.needs ? 'warning' : undefined}>{labels.desk}</Text>
+        </Button>
       </Box>
     )
     const label = { length: footerWidth(labels) }

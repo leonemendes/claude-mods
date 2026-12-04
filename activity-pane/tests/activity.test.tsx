@@ -494,7 +494,7 @@ test('with a footer layout from the status line, the Files button sits after the
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   const footer = await $.ui.mount({ plugin: 'activity-pane', component: 'SessionMode', surface: 'terminal', props: { modes: [] }, viewport: { columns: 75, rows: 40 } } as never)
   const box = (await footer.findAll({ type: 'Box' })).find((one: any) => one.props?.position === 'absolute') as any
-  expect(box?.props).toMatchObject({ top: 0, left: 30 + 15 + 2 + 2 - (75 - 3), width: 'Files ›'.length + 2 + 'PRs ›'.length })
+  expect(box?.props).toMatchObject({ top: 0, left: 30 + 15 + 2 + 2 - (75 - 3), width: 'Files ›'.length + 2 + 'PRs ›'.length + 2 + 'Desk 99 ●'.length })
   expect((await footer.find({ type: 'Button' }))?.text).toBe('Files ›')
   await footer.unmount()
 })
@@ -532,7 +532,7 @@ test('opening or closing Files never asks the status line to drop rows, the butt
 
   await footer.press({ key: button!.key! })
   expect(writes.at(-1)?.data).not.toHaveProperty('isCompact')
-  expect(writes.at(-1)?.data.buttonWidth).toBe('Files ›'.length + 2 + 'PRs ›'.length)
+  expect(writes.at(-1)?.data.buttonWidth).toBe('Files ›'.length + 2 + 'PRs ›'.length + 2 + 'Desk 99 ●'.length)
   await footer.unmount()
 })
 
@@ -798,7 +798,7 @@ test('closing a popup clears its status line highlight and disarms a pending ✗
 })
 
 test('the mod knows its own panes, so only a pane from another mod (like Compass) makes it yield', () => {
-  expect([...OWN_PANES].sort()).toEqual(['activity', 'calendar', 'context', 'model', 'prs', 'sessions'])
+  expect([...OWN_PANES].sort()).toEqual(['activity', 'calendar', 'context', 'desk', 'model', 'prs', 'sessions'])
   expect(OWN_PANES.has('session-compass')).toBe(false)
 })
 

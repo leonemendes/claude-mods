@@ -11,7 +11,7 @@ export async function writeFooter($: EngineInterface, buttonWidth: number): Prom
   }
 }
 
-export type Slot = { top: number; col: number }
+export type Slot = { top: number; col: number; columns?: number }
 
 export async function footerSlot($: EngineInterface, key: string): Promise<Slot | undefined> {
   try {
@@ -24,7 +24,7 @@ export async function footerSlot($: EngineInterface, key: string): Promise<Slot 
       const own = await $.fs.read(`${cache}/${before}-footer/${sid}.json`).then((text) => JSON.parse(text).buttonWidth, () => undefined)
       col += (own ?? layout.widths[before]) + 2
     }
-    return { top: row.top, col }
+    return { top: row.top, col, columns: typeof layout.columns === "number" ? layout.columns : undefined }
   } catch {
     return undefined
   }
@@ -32,7 +32,7 @@ export async function footerSlot($: EngineInterface, key: string): Promise<Slot 
 
 // TODO(shortcut): footer padding measured on Claude Code 2.1.322 (status text at column 2, SessionMode ends at columns - 2); re-measure if the buttons drift.
 export const slotLeft = (slot: Slot, columns: number, modes: readonly string[]): number =>
-  slot.col + 2 - (columns - 3 - modes.join(' & ').length)
+  slot.col + 2 - ((slot.columns ?? columns) - 3 - modes.join(' & ').length)
 
 export const ANCHOR = 'footer-anchor'
 export const hasAnchor = (node: unknown): boolean =>

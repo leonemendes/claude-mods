@@ -1,0 +1,169 @@
+import { expect, test } from 'claude-code/testing'
+
+import { actPrompt } from '../hooks/desk/agents'
+
+import { CONFIG, CONFIG_PATH, deskIssue, fakes, ghArgs, ghFake, hasText, issueJson, keys, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
+
+const REPO = '/home/u/code/app'
+const FOLDER = '/home/u/.h-architecture/app'
+
+function base(on: any, open: unknown[] = [prJson(12)], asking: unknown[] = [], merged: unknown[] = []) {
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG, [`${REPO}/README`]: '' } })
+  const gh = ghFake(open, asking, merged)
+  f.run = argv => {
+    if (argv[0] === 'git' && argv.includes('--git-common-dir')) return { exitCode: 0, stdout: `${REPO}/.git\n` }
+    if (argv[0] === 'git' && argv.includes('--is-ancestor')) return { exitCode: 1 }
+    return gh(argv)
+  }
+  f.mcp = linearFake([[issueJson('ACME-12')]])
+  return f
+}
+
+async function twice(f: ReturnType<typeof fakes>, ui: any, key: string) {
+  const presses = Promise.all([ui.press({ key }), ui.press({ key })])
+  await wait(30)
+  f.open!()
+  await presses
+}
+
+const count = (f: ReturnType<typeof fakes>, test: (argv: string[]) => boolean) => f.ran.filter(one => test(one.argv)).length
+const bg = (word: string) => (argv: string[]) => argv[0] === 'claude' && argv.includes('--bg') && argv.some(part => part.includes(word))
+
+test('a second press of act while the first still runs starts one agent', async ($, on) => {
+  const f = base(on)
+  f.hold = bg('code · ACME-12')
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'issue:ACME-12' })
+  await ui.press({ key: 'act' })
+  await twice(f, ui, 'act-go')
+  expect(count(f, bg('code · ACME-12'))).toBe(1)
+  await ui.unmount()
+})
+
+test('approve runs gh once for two quick presses after it is armed', async ($, on) => {
+  const f = base(on)
+  const approving = (argv: string[]) => ghArgs(argv)?.includes('--approve') === true
+  f.hold = approving
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  await ui.press({ key: 'pr:acme/app#12' })
+  await ui.press({ key: 'approve' })
+  expect(count(f, approving)).toBe(0)
+  await twice(f, ui, 'approve')
+  expect(count(f, approving)).toBe(1)
+  await ui.unmount()
+})
+
+test('review starts one agent for two quick presses', async ($, on) => {
+  const f = base(on)
+  f.hold = bg('code-review')
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  await ui.press({ key: 'pr:acme/app#12' })
+  await twice(f, ui, 'review')
+  expect(count(f, bg('code-review'))).toBe(1)
+  await ui.unmount()
+})
+
+test('sync starts one agent for two quick presses', async ($, on) => {
+  const f = base(on, [], [], [prJson(8, { mergedAt: '2026-12-01T00:00:00Z', mergeCommit: { oid: 'sha8' } })])
+  f.files[`${FOLDER}/history/log.md`] = ''
+  f.files[`${FOLDER}/state.json`] = '{"syncedSha":"synced"}'
+  f.hold = bg('sync')
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  await twice(f, ui, 'sync')
+  expect(count(f, bg('sync'))).toBe(1)
+  await ui.unmount()
+})
+
+test('classify runs once for two quick presses', async ($, on) => {
+  const f = base(on)
+  f.hold = argv => argv.includes('haiku')
+  const original = f.run
+  f.run = (argv, cwd) => (argv.includes('haiku') ? { exitCode: 0, stdout: '{"ACME-12":"Billing"}' } : original(argv, cwd))
+  const ui = await mountLoaded($, f)
+  await twice(f, ui, 'classify')
+  expect(count(f, argv => argv.includes('haiku'))).toBe(1)
+  await ui.unmount()
+})
+
+test('a PR by any logged-in gh account is mine', async ($, on) => {
+  const f = base(on, [prJson(12), prJson(13, { author: { login: 'sam-work' } }), prJson(14, { author: { login: 'kim' } })])
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /Yours · 2/)).toBe(true)
+  expect(await keys(ui)).not.toContain('pr:acme/app#14')
+  await ui.unmount()
+})
+
+test('open PRs ask for 200 and a review request missing from the first list is added', async ($, on) => {
+  const f = base(on, [prJson(12)], [prJson(99, { author: { login: 'kim' } })])
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /Needs your review · 1/)).toBe(true)
+  expect(await keys(ui)).toContain('pr:acme/app#99')
+  const lists = f.ran.map(one => ghArgs(one.argv)).filter((args): args is string[] => args?.[0] === 'pr' && args.includes('open'))
+  expect(lists.every(args => args.join(' ').includes('--limit 200'))).toBe(true)
+  await ui.unmount()
+})
+
+test('Classify sends issues and only the PRs that are mine or ask for my review', async ($, on) => {
+  const f = base(on, [prJson(12), prJson(14, { author: { login: 'kim' } })])
+  const original = f.run
+  f.run = (argv, cwd) => (argv.includes('haiku') ? { exitCode: 0, stdout: '{"ACME-12":"Billing"}' } : original(argv, cwd))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'classify' })
+  const stdin = f.ran.find(one => one.argv.includes('haiku'))!.stdin!
+  expect(stdin).toContain('pr:acme/app#12')
+  expect(stdin).not.toContain('pr:acme/app#14')
+  expect(stdin).toContain('ACME-12')
+  await ui.unmount()
+})
+
+test('a session that is not interactive does not refresh the desk at start', async ($, on) => {
+  const f = base(on)
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+  await wait(60)
+  expect(f.ran.filter(one => ghArgs(one.argv) !== null)).toHaveLength(0)
+})
+
+test('a repo that gh cannot read shows one dim line instead of No watched PRs', async ($, on) => {
+  const f = base(on)
+  f.run = () => undefined
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /could not read acme\/app with gh/)).toBe(true)
+  expect(await hasText(ui, /No watched PRs/)).toBe(false)
+  await ui.unmount()
+})
+
+test('issue paging stops at a repeated cursor and at 20 pages', async ($, on) => {
+  const seen: any[] = []
+  const f = base(on)
+  f.mcp = (server, tool, args) => {
+    seen.push(tool)
+    return tool === 'list_issues' ? { issues: [], hasNextPage: true, cursor: 'same' } : { email: 'sam@acme.dev' }
+  }
+  const ui = await mountLoaded($, f)
+  expect(seen.filter(one => one === 'list_issues')).toHaveLength(2)
+  await ui.unmount()
+})
+
+test('issue paging never runs past 20 pages', async ($, on) => {
+  const seen: string[] = []
+  const f = base(on)
+  let n = 0
+  f.mcp = (server, tool) => {
+    seen.push(tool)
+    return tool === 'list_issues' ? { issues: [], hasNextPage: true, cursor: `c${++n}` } : { email: 'sam@acme.dev' }
+  }
+  const ui = await mountLoaded($, f)
+  expect(seen.filter(one => one === 'list_issues')).toHaveLength(20)
+  await ui.unmount()
+})
+
+test('the act prompt leaves out the branch when the issue has none', () => {
+  const prompt = actPrompt(deskIssue({ branch: '' }), { slug: 'acme/app', path: REPO })
+  expect(prompt).toBe(`Work on Linear issue ACME-12. Read it with the Linear connector first. Repo: ${REPO}. Make a worktree named acme-12. Stop at a draft PR.`)
+})

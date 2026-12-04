@@ -1,0 +1,116 @@
+import { expect, test } from 'claude-code/testing'
+
+import { CONFIG, CONFIG_PATH, fakes, ghArgs, ghFake, hasText, keys, mountLoaded, prJson } from './desk-fakes'
+
+const REPO = '/home/u/code/app'
+const FOLDER = '/home/u/.h-architecture/app'
+const LOG = '# Merged PRs\n\n- 2026-12-01 ARCH #7 sample change\n- 2026-12-01 int #6 other change\n'
+const merged = (number: number) => prJson(number, { mergedAt: '2026-12-01T00:00:00Z', mergeCommit: { oid: `sha${number}` } })
+
+function prFakes(on: any, isMapped = true) {
+  const f = fakes(on, {
+    files: {
+      [CONFIG_PATH]: CONFIG,
+      [`${REPO}/README`]: '',
+      ...(isMapped ? { [`${FOLDER}/history/log.md`]: LOG, [`${FOLDER}/state.json`]: '{"syncedSha":"synced"}' } : {}),
+    },
+  })
+  const gh = ghFake([prJson(12)], [], [merged(7), merged(6), merged(8)])
+  f.run = argv => {
+    if (argv[0] === 'git' && argv.includes('--git-common-dir')) return { exitCode: 0, stdout: `${REPO}/.git\n` }
+    if (argv[0] === 'git' && argv.includes('--is-ancestor')) return { exitCode: 1 }
+    return gh(argv)
+  }
+  return f
+}
+
+const started = (f: ReturnType<typeof fakes>) => f.ran.filter(one => one.argv[0] === 'claude')
+
+test('without an architecture folder the project offers to create the map, and a press starts one init', async ($, on) => {
+  const f = prFakes(on, false)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /Architecture maps/)).toBe(true)
+  expect(await hasText(ui, /\+ create map/)).toBe(true)
+  await ui.press({ key: 'init:acme/app' })
+  expect(started(f).map(one => one.argv)).toEqual([['claude', '--bg', '-n', 'arch · app init', '--model', 'sonnet', '/h-architecture init, then publish']])
+  expect(started(f)[0]!.cwd).toBe(REPO)
+  await ui.unmount()
+})
+
+test('open PRs in other repos that mention a linked repo show in their own group, without the linked repo own PRs', async ($, on) => {
+  const f = prFakes(on)
+  const mention = (repo: string, number: number) => ({ ...prJson(number), repository: { nameWithOwner: repo } })
+  const gh = ghFake([prJson(12)], [], [], [mention('acme/infra', 40), mention('acme/app', 12)])
+  const base = f.run
+  f.run = argv => (ghArgs(argv)?.[0] === 'search' ? gh(argv) : base(argv))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /Mentions this project · 1/)).toBe(true)
+  expect(await keys(ui)).toContain('pr:acme/infra#40')
+  const search = f.ran.map(one => ghArgs(one.argv)).find(args => args?.[0] === 'search')
+  expect(search?.slice(0, 7)).toEqual(['search', 'prs', '"app"', '--owner', 'acme', '--state', 'open'])
+  await ui.press({ key: 'pr:acme/infra#40' })
+  await ui.press({ key: 'pr:acme/infra#40' })
+  expect(await hasText(ui, /#40/)).toBe(true)
+  await ui.unmount()
+})
+
+test('the cursor PR card has clickable review, approve and link buttons', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  const all = await keys(ui)
+  const card = all.find(one => one.endsWith(':review'))
+  expect(card).toBeDefined()
+  expect(all).toContain(card!.replace(/:review$/, ':approve'))
+  expect(all).toContain(card!.replace(/:review$/, ':github'))
+  await ui.press({ key: card! })
+  expect(started(f).at(-1)!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'review · app#12'])
+  await ui.unmount()
+})
+
+test('merged rows carry an icon only, the header holds the key, and s syncs once', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /⚠ not synced {2}◆ changed {2}✓ no change {2}● needs model/)).toBe(true)
+  const row = (await ui.find({ type: 'Button', key: 'pr:acme/app#8' } as never)) as any
+  expect(row.text).toContain('⚠')
+  expect(row.text).not.toContain('not synced')
+  expect(((await ui.find({ type: 'Button', key: 'pr:acme/app#7' } as never)) as any).text).toContain('◆')
+  expect(((await ui.find({ type: 'Button', key: 'pr:acme/app#6' } as never)) as any).text).toContain('✓')
+  expect(f.ran.some(one => one.argv.join(' ') === `git -C ${REPO} merge-base --is-ancestor sha8 synced`)).toBe(true)
+  await ui.press({ key: 'sync' })
+  expect(started(f)).toHaveLength(1)
+  expect(started(f)[0]).toEqual({ argv: ['claude', '--bg', '-n', 'arch · app sync', '--model', 'sonnet', '/h-architecture sync, then publish'], cwd: REPO })
+  await ui.unmount()
+})
+
+test('approve needs a second press, review runs the code-review command, and links open the right pages', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  await ui.press({ key: 'pr:acme/app#12' })
+  const approve = ['pr', 'review', '12', '-R', 'acme/app', '--approve']
+  await ui.press({ key: 'approve' })
+  expect(await hasText(ui, /Approve #12\?/)).toBe(true)
+  expect(f.ran.map(one => ghArgs(one.argv))).not.toContainEqual(approve)
+  await ui.press({ key: 'approve' })
+  expect(f.ran.map(one => ghArgs(one.argv))).toContainEqual(approve)
+
+  await ui.press({ key: 'review' })
+  const review = started(f).at(-1)!.argv
+  expect(review).toEqual(['claude', '--bg', '-n', 'review · app#12', '--model', 'sonnet', '/code-review https://github.com/acme/app/pull/12'])
+  expect(review.join(' ')).not.toMatch(/--comment|--post/)
+
+  for (const [key, url] of [
+    ['open-pr', 'https://github.com/acme/app/pull/12'],
+    ['open-graphite', 'https://app.graphite.com/github/pr/acme/app/12'],
+    ['open-files', 'https://github.com/acme/app/pull/12/files'],
+  ] as const) {
+    await ui.press({ key })
+    expect(f.ran.filter(one => one.argv[0] === 'open').at(-1)!.argv).toEqual(['open', url])
+  }
+  await ui.unmount()
+})

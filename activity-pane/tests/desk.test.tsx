@@ -1,0 +1,70 @@
+import { expect, test } from 'claude-code/testing'
+
+import { layoutFor, parseConfig } from '../hooks/desk/config'
+
+import { CONFIG, CONFIG_PATH, fakes, ghArgs, ghFake, hasText, keys, mountLoaded, prJson } from './desk-fakes'
+
+test('parseConfig reports invalid JSON, expands ~ and defaults launch to nothing', () => {
+  expect(parseConfig('{')).toHaveProperty('error')
+  expect(parseConfig('{"projects": 3}')).toHaveProperty('error')
+  const parsed = parseConfig(CONFIG, '/home/u') as any
+  expect(parsed.config.projects[0].repos[0]).toEqual({ slug: 'acme/app', path: '/home/u/code/app' })
+  expect(parsed.config.projects.map((one: any) => one.name)).toEqual(['App', 'Docs'])
+  expect((parseConfig('{"projects": []}') as any).config.launch).toEqual([])
+  expect((parseConfig('{"projects": [], "launch": ["--plugin-dir", "~/mods/a"]}', '/home/u') as any).config.launch).toEqual(['--plugin-dir', '/home/u/mods/a'])
+})
+
+test('the desk uses two columns from 80 body columns and drills down below', () => {
+  expect(layoutFor(90)).toBe('columns')
+  expect(layoutFor(60)).toBe('drill')
+})
+
+test('with no config file the desk names the file to create instead of throwing', async ($, on) => {
+  const f = fakes(on)
+  const ui = await mountLoaded($, f)
+  expect(await hasText(ui, /~\/\.claude\/issue-desk\.json/)).toBe(true)
+  await ui.unmount()
+})
+
+test('a config that is not JSON shows one error row', async ($, on) => {
+  const f = fakes(on, { files: { [CONFIG_PATH]: '{' } })
+  const ui = await mountLoaded($, f)
+  expect(await hasText(ui, /not valid JSON/)).toBe(true)
+  await ui.unmount()
+})
+
+test('the PRs tab lists my PR under Yours and a review request under Needs your review, with gh args only', async ($, on) => {
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
+  f.run = ghFake([prJson(12), prJson(13, { author: { login: 'kim' } })], [prJson(13, { author: { login: 'kim' } })])
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /Needs your review/)).toBe(true)
+  expect(await hasText(ui, /Yours/)).toBe(true)
+  expect(await keys(ui)).toEqual(expect.arrayContaining(['pr:acme/app#12', 'pr:acme/app#13']))
+  expect(((await ui.find({ type: 'Button', key: 'pr:acme/app#12' } as never)) as any).text).toContain('#12')
+  const calls = f.ran.map(one => ghArgs(one.argv)).filter(Boolean) as string[][]
+  expect(calls.some(args => args.join(' ').includes('-R acme/app --state open'))).toBe(true)
+  await ui.unmount()
+})
+
+test('a project with no repos shows its tabs without failing', async ($, on) => {
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
+  f.run = ghFake([])
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'project:Docs' })
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /No watched PRs/)).toBe(true)
+  await ui.unmount()
+})
+
+test('below 80 columns the desk drills down: projects first, then the project, and back returns', async ($, on) => {
+  const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
+  f.run = ghFake([prJson(12)])
+  const ui = await mountLoaded($, f, 60)
+  expect(await keys(ui)).toEqual(['project:App', 'project:Docs'])
+  await ui.press({ key: 'project:App' })
+  expect(await keys(ui)).toContain('tab:prs')
+  await ui.press({ key: 'back' })
+  expect(await keys(ui)).toEqual(['project:App', 'project:Docs'])
+  await ui.unmount()
+})

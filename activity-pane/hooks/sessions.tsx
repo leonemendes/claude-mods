@@ -30,15 +30,23 @@ const openPopup = atom({ plugin: 'activity-pane', key: 'openPopup' } as const, n
 const isDoneShown = atom({ plugin: 'activity-pane', key: 'isDoneShown' } as const, false)
 const picked = atom({ plugin: 'activity-pane', key: 'picked' } as const, null)
 
+export function readAgents($: EngineInterface): Promise<Agent[]> {
+  return read($, agents)
+}
+
+export function readPendingStop($: EngineInterface): Promise<string | null> {
+  return read($, pendingStop)
+}
+
 export const hover = (key: string, color = 'suggestion') => ({ scope: `h${hash(key)}`, color, bold: true, inverse: false }) as const
 
-type Segment = { top: number; col: number; keys: string[]; text?: string }
+type Segment = { top: number; col: number; keys: string[]; text?: string; columns?: number }
 
 function cachePath($: EngineInterface): string {
   return `${$.plugin.root}/../../cache`
 }
 
-async function loadAgents($: EngineInterface, isForced = false): Promise<void> {
+export async function loadAgents($: EngineInterface, isForced = false): Promise<void> {
   const path = `${cachePath($)}/agents.json`
   if (!isForced) {
     let cached: { at: number; agents: Agent[] } | null = null
@@ -66,7 +74,9 @@ async function loadAgents($: EngineInterface, isForced = false): Promise<void> {
 async function layout($: EngineInterface): Promise<Segment[]> {
   try {
     const text = await $.fs.read(`${cachePath($)}/footer-layout/${await $.session.id()}.json`)
-    return (JSON.parse(text).rows as Segment[]).filter(row => row.text && ROW_KEYS.includes(row.keys[0]!))
+    const parsed = JSON.parse(text)
+    const columns = typeof parsed.columns === "number" ? parsed.columns : undefined
+    return (parsed.rows as Segment[]).filter(row => row.text && ROW_KEYS.includes(row.keys[0]!)).map(row => ({ ...row, columns }))
   } catch {
     return []
   }
@@ -129,7 +139,7 @@ async function stopSession($: EngineInterface, id: string): Promise<void> {
   await loadAgents($, true)
 }
 
-async function pressStop($: EngineInterface, one: Agent): Promise<void> {
+export async function pressStop($: EngineInterface, one: Agent): Promise<void> {
   if ((await read($, pendingStop)) === one.id) {
     await stopSession($, one.id)
   } else {
@@ -137,7 +147,7 @@ async function pressStop($: EngineInterface, one: Agent): Promise<void> {
   }
 }
 
-async function copyAttach($: EngineInterface, id: string, surface: Parameters<EngineInterface['ui']['copy']>[0]['surface']): Promise<void> {
+export async function copyAttach($: EngineInterface, id: string, surface: Parameters<EngineInterface['ui']['copy']>[0]['surface']): Promise<void> {
   const copied = await $.ui.copy({ text: `claude attach ${id}`, surface })
   $.ui.toast(copied.isCopied ? `Copied: claude attach ${id}` : 'Could not copy')
 }
@@ -407,7 +417,7 @@ export async function popupClosed($: EngineInterface, id: string): Promise<void>
   if (id === PANE) await update($, pendingStop, () => null)
 }
 
-export const OWN_PANES = new Set(['activity', 'prs', ...Object.values(POPUPS).map(one => one.id)])
+export const OWN_PANES = new Set(['activity', 'prs', 'desk', ...Object.values(POPUPS).map(one => one.id)])
 
 // Another mod opened a pane: close ours, so its pane takes our place instead of a tab.
 export async function yieldToOtherPane($: EngineInterface, id: string): Promise<void> {
