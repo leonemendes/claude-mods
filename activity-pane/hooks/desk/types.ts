@@ -103,4 +103,5 @@ export type DeskUi = {
   classifyError: string | null
   returnTab: 'manager' | null
   managerNote: { ref: string; text: string } | null
+  page: { key: string; offset: number }
 }
