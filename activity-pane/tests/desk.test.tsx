@@ -57,14 +57,21 @@ test('a project with no repos shows its tabs without failing', async ($, on) => 
   await ui.unmount()
 })
 
-test('below 80 columns the desk drills down: projects first, then the project, and back returns', async ($, on) => {
+test('below 80 columns the desk drills down: projects and the global features first, then a page, and back returns', async ($, on) => {
   const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
   f.run = ghFake([prJson(12)])
   const ui = await mountLoaded($, f, 60)
-  expect(await keys(ui)).toEqual(['project:App', 'project:Docs'])
+  const home = ['project:App', 'project:Docs', 'tab:all-todos', 'tab:this-chat', 'tab:settings']
+  expect(await keys(ui)).toEqual(home)
   await ui.press({ key: 'project:App' })
   expect(await keys(ui)).toContain('tab:prs')
   await ui.press({ key: 'back' })
-  expect(await keys(ui)).toEqual(['project:App', 'project:Docs'])
+  expect(await keys(ui)).toEqual(home)
+  await ui.press({ key: 'tab:all-todos' })
+  expect(await keys(ui)).toContain('todos-projects')
+  await ui.press({ key: 'back' })
+  expect(await keys(ui)).toEqual(home)
+  await ui.press({ key: 'tab:this-chat' })
+  expect(await hasText(ui, /^Files · 0$/)).toBe(true)
   await ui.unmount()
 })

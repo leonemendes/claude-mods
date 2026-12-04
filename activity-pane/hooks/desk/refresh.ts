@@ -11,6 +11,7 @@ import { storedSubjects } from './subject'
 import type { DeskProject, IssuesResult, RepoData } from './types'
 
 export const REFRESH_MS = 2 * 60_000
+export const LINEAR_REFRESH_MS = 5 * 60_000
 
 async function loadRepos($: EngineInterface, project: DeskProject, logins: string[]): Promise<Record<string, RepoData>> {
   const repos: Record<string, RepoData> = {}
@@ -30,36 +31,42 @@ async function loadRepos($: EngineInterface, project: DeskProject, logins: strin
   return repos
 }
 
+let isRunning = false
+
+export const isRefreshing = (): boolean => isRunning
+
 export async function refreshDesk($: EngineInterface): Promise<void> {
-  if ((await readData($)).isLoading) return
+  if (isRunning) return
+  isRunning = true
+  const before = await readData($)
+  const isLinearDue = before.linearAt === null || Date.now() - before.linearAt >= LINEAR_REFRESH_MS
   await setData($, data => ({ ...data, isLoading: true }))
   try {
     const config = await loadConfig($)
     await setData($, data => ({ ...data, config }))
     let repos: Record<string, RepoData> = {}
-    const issues: Record<string, IssuesResult> = {}
+    const issues: Record<string, IssuesResult> = isLinearDue ? {} : { ...before.issues }
     let logins: string[] = []
     let email: string | null = null
     if ('config' in config) {
       const { projects } = config.config
       logins = projects.some(one => one.repos.length > 0) ? await ghLogins($) : []
-      email = projects.some(one => one.linear.length > 0) ? await whoEmail($) : null
-      for (const project of projects) {
-        repos = { ...repos, ...(await loadRepos($, project, logins)) }
-        for (const name of project.linear) {
-          issues[name] = await listIssues($, name)
-        }
-      }
+      email = !isLinearDue ? before.me.email : projects.some(one => one.linear.length > 0) ? await whoEmail($) : null
+      const names = isLinearDue ? projects.flatMap(project => project.linear) : []
+      const [loaded, listed] = await Promise.all([Promise.all(projects.map(project => loadRepos($, project, logins))), Promise.all(names.map(name => listIssues($, name)))])
+      repos = Object.assign({}, ...loaded)
+      names.forEach((name, i) => (issues[name] = listed[i]!))
     }
     const map = await mapUrl($)
     const subjects = await storedSubjects($)
-    await setData($, data => ({ ...data, config, repos, issues, map, subjects, me: { logins, email }, at: Date.now() }))
+    await setData($, data => ({ ...data, config, repos, issues, map, subjects, me: { logins, email }, at: Date.now(), linearAt: isLinearDue ? Date.now() : before.linearAt }))
     if ('config' in config) {
       const data = await readData($)
       const agents = await currentAgents($, data, false)
       await setNeeds($, config.config.projects.reduce((sum, project) => sum + buildProject(project, data, agents).needs, 0))
     }
   } finally {
+    isRunning = false
     await setData($, data => ({ ...data, isLoading: false }))
   }
 }

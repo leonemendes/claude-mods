@@ -29,6 +29,7 @@ const pendingStop = atom({ plugin: 'activity-pane', key: 'pendingStop' } as cons
 const openPopup = atom({ plugin: 'activity-pane', key: 'openPopup' } as const, null)
 const isDoneShown = atom({ plugin: 'activity-pane', key: 'isDoneShown' } as const, false)
 const picked = atom({ plugin: 'activity-pane', key: 'picked' } as const, null)
+const turnEffort = atom({ plugin: 'activity-pane', key: 'turnEffort' } as const, null)
 
 export function readAgents($: EngineInterface): Promise<Agent[]> {
   return read($, agents)
@@ -139,6 +140,10 @@ async function stopSession($: EngineInterface, id: string): Promise<void> {
   await loadAgents($, true)
 }
 
+export async function clearStop($: EngineInterface): Promise<void> {
+  if ((await read($, pendingStop)) !== null) await update($, pendingStop, () => null)
+}
+
 export async function pressStop($: EngineInterface, one: Agent): Promise<void> {
   if ((await read($, pendingStop)) === one.id) {
     await stopSession($, one.id)
@@ -200,13 +205,13 @@ async function pressRow($: EngineInterface, key: string): Promise<void> {
   await togglePopup($, key)
 }
 
-async function choose($: EngineInterface, kind: 'model' | 'effort', value: string): Promise<void> {
+export async function choose($: EngineInterface, kind: 'model' | 'effort', value: string): Promise<void> {
   await runSlash($, kind, value, { [kind]: value })
 }
 
 type Choices = { model: string | undefined; effort: string | undefined }
 
-async function choices($: EngineInterface): Promise<Choices> {
+export async function choices($: EngineInterface): Promise<Choices> {
   const pick = await read($, picked)
   const modelId = (await $.session.model().catch(() => '')).toLowerCase()
   const shownEffort = (await layout($)).find(one => one.keys[0] === 'model')?.text?.split(' · ')[1]
@@ -214,11 +219,16 @@ async function choices($: EngineInterface): Promise<Choices> {
 
   return {
     model: (isPickFresh && pick.model) || MODELS.find(one => modelId.includes(one)),
-    effort: (isPickFresh && pick.effort) || shownEffort,
+    effort: (isPickFresh && pick.effort) || (await read($, turnEffort)) || shownEffort,
   }
 }
 
 export function sessions(on: Parameters<Register>[0]): void {
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined && typeof e.effort === 'string') void update($, turnEffort, () => e.effort as string)
+    return yield* next(e)
+  })
+
   on('command.run', { command: 'sessions' }, async $ => {
     await togglePopup($, 'sessions')
 

@@ -73,7 +73,7 @@ test('the merged list shows three, and a press on the more line unfolds the rest
   await ui.unmount()
 })
 
-test('a running review started from home shows on the Agents tab, and its PR card offers attach and output', async ($, on) => {
+test('a running review started from home shows on the Agents tab, and its PR card offers a chat and its Agents card attaches on a title click', async ($, on) => {
   const f = prFakes(on)
   const base = f.run
   const agents = JSON.stringify([{ id: 'eeeeeeee', sessionId: 'rr', name: 'review · app#12', state: 'working', startedAt: Date.now() - 30_000, cwd: '/home/u' }])
@@ -81,12 +81,12 @@ test('a running review started from home shows on the Agents tab, and its PR car
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'tab:prs' })
   const all = await keys(ui)
-  expect(all.some(one => one.endsWith(':review-attach'))).toBe(true)
-  expect(all.some(one => one.endsWith(':review'))).toBe(false)
-  await ui.press({ key: all.find(one => one.endsWith(':review-attach'))! })
-  expect(f.copied).toContain('claude attach eeeeeeee')
+  expect(all.some(one => one.startsWith('attach:'))).toBe(false)
+  expect(all.some(one => one.startsWith('chat:'))).toBe(true)
   await ui.press({ key: 'tab:agents' })
   expect(await keys(ui)).toContain('agent:eeeeeeee')
+  await ui.press({ key: 'agent:eeeeeeee' })
+  expect(f.copied).toContain('claude attach eeeeeeee')
   await ui.unmount()
 })
 
@@ -141,6 +141,12 @@ test('merged rows carry an icon only, the header holds the key, and s syncs once
   await ui.press({ key: 'sync' })
   expect(started(f)).toHaveLength(1)
   expect(started(f)[0]).toEqual({ argv: ['claude', '--bg', '-n', 'arch · app sync', '--model', 'sonnet', '/h-architecture sync, then publish'], cwd: REPO })
+  await ui.press({ key: 'pr:acme/app#7' })
+  expect(await ui.find({ type: 'Button', key: 'pr:acme/app#7:sync' } as never)).toBeUndefined()
+  await ui.press({ key: 'pr:acme/app#8' })
+  await ui.press({ key: 'pr:acme/app#8:sync' })
+  expect(started(f)).toHaveLength(2)
+  expect(started(f)[1]).toEqual(started(f)[0])
   await ui.unmount()
 })
 
@@ -168,5 +174,152 @@ test('approve needs a second press, review runs the code-review command, and lin
     await ui.press({ key })
     expect(f.ran.filter(one => one.argv[0] === 'open').at(-1)!.argv).toEqual(['open', url])
   }
+  await ui.unmount()
+})
+
+test('the Settings tab picks a run model and effort from a list, saves them to the config and adds them to that run', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:settings' })
+  expect(await hasText(ui, /Review a PR/)).toBe(true)
+  expect(await hasText(ui, /^default · haiku ▾$/)).toBe(true)
+  await ui.press({ key: 'run:review:model' })
+  expect(await keys(ui)).toContain('pick:review:model:fable')
+  await ui.press({ key: 'pick:review:model:opus' })
+  await wait(20)
+  expect(await keys(ui)).not.toContain('pick:review:model:fable')
+  await ui.press({ key: 'run:review:effort' })
+  await ui.press({ key: 'pick:review:effort:medium' })
+  await wait(20)
+  const saved = JSON.parse(f.files[CONFIG_PATH] as string)
+  expect(saved.runs.review).toEqual({ model: 'opus', effort: 'medium' })
+  expect(saved.projects).toEqual(JSON.parse(CONFIG).projects)
+  await ui.press({ key: 'project:App' })
+  await ui.press({ key: 'tab:prs' })
+  await ui.press({ key: 'pr:acme/app#12' })
+  await ui.press({ key: 'review' })
+  const review = started(f).at(-1)!.argv
+  expect(review.slice(-5)).toEqual(['--model', 'opus', '--effort', 'medium', '/code-review https://github.com/acme/app/pull/12'])
+  await ui.unmount()
+})
+
+test('stacked PRs show in stack order under their root, indented, with the stack size and each base', async ($, on) => {
+  const f = prFakes(on)
+  const head = (n: number) => `sam/acme-${n}-sample`
+  const gh = ghFake([prJson(22, { baseRefName: head(21) }), prJson(12), prJson(21, { baseRefName: head(20) }), prJson(20, { baseRefName: 'main' })], [], [])
+  const base = f.run
+  f.run = argv => (ghArgs(argv) === undefined ? base(argv) : gh(argv))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  const order = (await keys(ui)).filter(one => /^pr:acme\/app#\d+$/.test(one))
+  expect(order).toEqual(['pr:acme/app#12', 'pr:acme/app#20', 'pr:acme/app#21', 'pr:acme/app#22'])
+  expect(await hasText(ui, /^┌ $/)).toBe(true)
+  expect(await hasText(ui, /^└ $/)).toBe(true)
+  expect(await hasText(ui, /^  └ $/)).toBe(true)
+  await ui.press({ key: 'pr:acme/app#20' })
+  expect(await hasText(ui, /stack of 3/)).toBe(true)
+  await ui.press({ key: 'pr:acme/app#22' })
+  expect(await hasText(ui, /on #21/)).toBe(true)
+  await ui.unmount()
+})
+
+test('a finished review renamed by job tags still shows on its PR card: a tag, its findings and a See review button', async ($, on) => {
+  const f = prFakes(on)
+  const session = '11111111-2222-3333-4444-555555555555'
+  const agent = { id: 'abcdef12', sessionId: session, name: 'code · app#12', state: 'done', startedAt: Date.now() - 60_000 }
+  const report = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'ReportFindings', input: { findings: [{ severity: 'important', short_summary: 'drops the last row' }, { severity: 'nit', short_summary: 'rename a var' }] } }] } }
+  const base = f.run
+  f.run = argv => {
+    if (argv.join(' ') === '/bin/zsh -lc claude agents --json') return { exitCode: 0, stdout: JSON.stringify([agent]) }
+    if (argv[0] === '/bin/zsh' && String(argv[2]).startsWith('tail')) return { exitCode: 0, stdout: `${JSON.stringify(report)}\n` }
+    return base(argv)
+  }
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /^◆ 1 important$/)).toBe(true)
+  expect(await hasText(ui, /Claude review · 1 important · 1 nit/)).toBe(true)
+  expect(await hasText(ui, /^drops the last row$/)).toBe(true)
+  expect(await hasText(ui, /^ See review $/)).toBe(true)
+  await ui.unmount()
+})
+
+test('an armed approve resets when anything else is pressed', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  await ui.press({ key: 'pr:acme/app#12:approve' })
+  expect(await hasText(ui, /Approve\? press again/)).toBe(true)
+  await ui.press({ key: 'pr:acme/app#12:comment' })
+  await wait(20)
+  expect(await hasText(ui, /Approve\? press again/)).toBe(false)
+  expect(ghArgs(f.ran.at(-1)?.argv ?? [])?.slice(0, 2)).not.toEqual(['pr', 'review'])
+  await ui.unmount()
+})
+
+test('todos: a project list and a global one, saved to a file, ticked done, deleted on a second press, and project ones shown on demand', async ($, on) => {
+  const f = prFakes(on)
+  const file = CONFIG_PATH.replace('issue-desk.json', 'issue-desk-todos.json')
+  const saved = () => JSON.parse(f.files[file] as string).todos as { text: string; project: string | null; isDone: boolean }[]
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:todos' })
+  await ui.input({ key: 'todo-new', text: 'Ship the stack', kind: 'submit' })
+  await wait(20)
+  expect(saved()).toEqual([expect.objectContaining({ text: 'Ship the stack', project: 'App', isDone: false })])
+  expect(await hasText(ui, /^Ship the stack$/)).toBe(true)
+  await ui.press({ key: 'tab:all-todos' })
+  expect(await hasText(ui, /^Ship the stack$/)).toBe(false)
+  await ui.input({ key: 'todo-new', text: 'Renew the passport', kind: 'submit' })
+  await wait(20)
+  expect(saved().map(one => one.project)).toEqual(['App', null])
+  await ui.press({ key: 'todos-projects' })
+  expect(await hasText(ui, /^Ship the stack$/)).toBe(true)
+  const id = (await keys(ui)).find(one => one.startsWith('todo-x:'))!
+  await ui.press({ key: id })
+  expect(saved()).toHaveLength(2)
+  await ui.press({ key: id })
+  await wait(20)
+  expect(saved()).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('global pages hide the project tab bar, and a project click returns to its tabs', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  expect(await keys(ui)).toContain('tab:prs')
+  await ui.press({ key: 'tab:all-todos' })
+  expect(await keys(ui)).not.toContain('tab:prs')
+  await ui.press({ key: 'tab:settings' })
+  expect(await keys(ui)).not.toContain('tab:prs')
+  await ui.press({ key: 'project:App' })
+  expect(await keys(ui)).toContain('tab:prs')
+  await ui.unmount()
+})
+
+test('This chat is a global page with the model and effort pickers, Compass, and the chat files and PRs', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:this-chat' })
+  expect(await keys(ui)).not.toContain('tab:prs')
+  expect(await keys(ui)).toContain('chat-tab:chat-compass')
+  expect(await hasText(ui, /^Files · 0$/)).toBe(true)
+  expect(await hasText(ui, /^PRs · 0$/)).toBe(true)
+  await ui.press({ key: 'chat:model' })
+  expect(await keys(ui)).toContain('chat:model:sonnet')
+  await ui.press({ key: 'project:App' })
+  expect(await keys(ui)).toContain('tab:prs')
+  await ui.unmount()
+})
+
+test('This chat has Overview and Compass tabs, and Compass is not a project tab', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'project:App' })
+  expect(await keys(ui)).not.toContain('tab:compass')
+  await ui.press({ key: 'tab:this-chat' })
+  expect(await keys(ui)).toContain('chat-tab:chat-compass')
+  await ui.press({ key: 'chat-tab:chat-compass' })
+  expect(await hasText(ui, /^Files · 0$/)).toBe(false)
+  await ui.press({ key: 'chat-tab:this-chat' })
+  expect(await hasText(ui, /^Files · 0$/)).toBe(true)
   await ui.unmount()
 })

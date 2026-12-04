@@ -3,15 +3,16 @@ import type { EngineInterface } from 'claude-code'
 import { openUrl } from '../prs'
 import { hover } from '../sessions'
 
-import { reviewName } from './architecture'
+import { findReviewer } from './architecture'
 import { card, cursorId, group } from './card'
-import type { Card, Entry, KeyDef, Tab } from './card'
+import type { Action, Card, Entry, KeyDef, Tab } from './card'
 import { linkPr } from './classify'
-import { detail, findings, mergedPrs, noteBox, prActions, prKey, prSide } from './prs-view'
-import { syncMap } from './pr-actions'
+import { detail, mergedPrs, noteBox, prActions, prKey, prLinks, prSide, reviewAction, reviewPanel, reviewTag } from './prs-view'
+import { pressApprove, syncMap } from './pr-actions'
+import { chatBox } from './agents-view'
 import { setDesk } from './state'
 import { stripTag, subjectOf } from './subject'
-import { CHECK, COLOR, clip } from './ui'
+import { CHECK, COLOR, clip, launchFor } from './ui'
 import type { DeskContext, Seg } from './ui'
 import type { ArchState, DeskPr } from './types'
 
@@ -20,10 +21,36 @@ const ARCH_KEY = '⚠ not synced  ◆ changed  ✓ no change  ● needs model'
 
 const MERGED_SHOWN = 3
 
-export function prCard(ctx: DeskContext, pr: DeskPr, arch?: ArchState): Card {
+export function stackParent(pr: DeskPr, open: DeskPr[]): DeskPr | undefined {
+  if (!pr.baseRefName) return undefined
+
+  return open.find(one => one.repo === pr.repo && one.number !== pr.number && one.headRefName === pr.baseRefName)
+}
+
+function stackSize(pr: DeskPr, open: DeskPr[], seen: DeskPr[] = []): number {
+  if (seen.includes(pr)) return 0
+
+  return 1 + open.filter(one => stackParent(one, open) === pr).reduce((sum, one) => sum + stackSize(one, open, [...seen, pr]), 0)
+}
+
+export function stackOrder<T extends { pr: DeskPr }>(rows: T[], open: DeskPr[]): (T & { depth: number })[] {
+  const parentOf = (row: T) => rows.find(one => one.pr === stackParent(row.pr, open))
+  const out: (T & { depth: number })[] = []
+  const visit = (row: T, depth: number) => {
+    if (out.some(one => one.pr === row.pr)) return
+    out.push({ ...row, depth })
+    rows.filter(one => parentOf(one) === row).forEach(one => visit(one, depth + 1))
+  }
+  rows.filter(one => parentOf(one) === undefined).forEach(one => visit(one, 0))
+  rows.forEach(one => visit(one, 0))
+
+  return out
+}
+
+export function prCard(ctx: DeskContext, pr: DeskPr, arch?: ArchState, depth?: number): Card {
+  const parent = stackParent(pr, ctx.model.openPrs)
+  const size = parent === undefined ? stackSize(pr, ctx.model.openPrs) : 0
   const check = CHECK[pr.checks]
-  const reviewer = ctx.agents.find(one => one.name === reviewName(pr))
-  const logs = reviewer === undefined ? undefined : ctx.state.logs[reviewer.id]
   const issue = Object.values(ctx.model.groups).flat().find(row => linkPr(pr, row.issue))
   const isOpen = pr.mergedAt === undefined
   const tone = pr.review === 'changes' || (isOpen && pr.checks === 'fail') ? COLOR.red : pr.review === 'approved' ? COLOR.green : pr.isDraft ? COLOR.dim : COLOR.text
@@ -41,14 +68,25 @@ export function prCard(ctx: DeskContext, pr: DeskPr, arch?: ArchState): Card {
               ? [{ text: `checks ${check.mark}`, color: check.color }]
               : []
   const lines: Seg[][] = [
-    [{ text: `${pr.repo} · by ${pr.author} · `, color: COLOR.dim }, { text: `+${pr.additions}`, color: COLOR.green }, { text: ` −${pr.deletions}`, color: COLOR.red }, { text: ` · ${pr.changedFiles} files`, color: COLOR.dim }],
-    [{ text: pr.headRefName, color: COLOR.dim }, ...(issue === undefined ? [] : [{ text: `  ${issue.issue.key}`, color: COLOR.blue }])],
-    ...(reviewer === undefined ? [] : [[{ text: `Claude review · ${logs === undefined ? reviewer.state : `${findings(logs)} findings`}`, color: COLOR.purple }]]),
+    [
+      { text: `${pr.repo.split('/')[1] ?? pr.repo}  by ${pr.author}  `, color: COLOR.dim },
+      { text: `+${pr.additions}`, color: COLOR.green },
+      { text: ` −${pr.deletions}`, color: COLOR.red },
+      { text: ` · ${pr.changedFiles} files`, color: COLOR.dim },
+      ...(issue === undefined ? [] : [{ text: `  ${issue.issue.key}`, color: COLOR.blue }]),
+      ...(parent !== undefined ? [{ text: `  on #${parent.number}`, color: COLOR.purple }] : size > 1 ? [{ text: `  stack of ${size}`, color: COLOR.purple }] : []),
+    ],
   ]
-  const lead: Seg[] = [...(arch === undefined ? [] : [{ text: `${ARCH[arch].mark} `, color: ARCH[arch].color }]), { text: `#${pr.number} `, color: tone, bold: true }]
-  const title = `${pr.repo.split('/')[1]} · ${stripTag(pr.title)}`
+  const lead: Seg[] = [...(depth === undefined ? [] : depth > 0 ? [{ text: `${'  '.repeat(depth - 1)}└ `, color: COLOR.purple }] : size > 1 ? [{ text: '┌ ', color: COLOR.purple }] : []), ...(arch === undefined ? [] : [{ text: `${ARCH[arch].mark} `, color: ARCH[arch].color }]), { text: `#${pr.number} `, color: tone, bold: true }]
+  const title = stripTag(pr.title)
 
   return { id: `pr:${prKey(pr)}`, lead, title, meta, lines, hint: '⏎ review, approve, links' }
+}
+
+function syncAction($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action[] {
+  const main = ctx.data.repos[pr.repo]?.main ?? null
+
+  return main === null ? [] : [{ id: 'sync', label: 'Sync architecture', kind: 'fill' as const, color: COLOR.amber, onPress: () => syncMap($, launchFor(ctx, 'sync'), pr.repo, main) }]
 }
 
 function mergedExtra($: EngineInterface, ctx: DeskContext): KeyDef[] {
@@ -57,7 +95,7 @@ function mergedExtra($: EngineInterface, ctx: DeskContext): KeyDef[] {
   const map = ctx.data.map
 
   return [
-    ...(unsynced !== undefined && main !== null ? [{ id: 'sync', hotkey: 's', label: 'sync architecture', onPress: () => syncMap($, ctx.launch, unsynced.slug, main) }] : []),
+    ...(unsynced !== undefined && main !== null ? [{ id: 'sync', hotkey: 's', label: 'sync architecture', onPress: () => syncMap($, launchFor(ctx, 'sync'), unsynced.slug, main) }] : []),
     ...(map === null ? [] : [{ id: 'open-map', hotkey: 'm', label: 'open map', onPress: () => openUrl($, map) }]),
   ]
 }
@@ -84,7 +122,8 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
   const known = merged.some(one => one.arch !== undefined)
   const hidden = Math.max(0, merged.length - MERGED_SHOWN)
   const mentionGroup = { title: 'Mentions this project', color: COLOR.dim, rows: ctx.model.mentions.map(pr => ({ pr, arch: undefined as ArchState | undefined })) }
-  const all = [...groups, mentionGroup, ...(merged.length === 0 ? [] : [{ title: known ? 'Merged · architecture' : 'Merged', color: COLOR.text, rows: state.isMergedOpen ? merged : merged.slice(0, MERGED_SHOWN) }])].filter(one => one.rows.length > 0)
+  const stacked = [...groups, mentionGroup].map(one => ({ ...one, rows: stackOrder(one.rows, ctx.model.openPrs) }))
+  const all = [...stacked, ...(merged.length === 0 ? [] : [{ title: known ? 'Merged · architecture' : 'Merged', color: COLOR.text, rows: (state.isMergedOpen ? merged : merged.slice(0, MERGED_SHOWN)).map(one => ({ ...one, depth: 0 })) }])].filter(one => one.rows.length > 0)
   const failures = ctx.project.repos.flatMap(repo => (ctx.data.repos[repo.slug]?.error ? [ctx.data.repos[repo.slug]!.error!] : []))
   const errors = failures.map(one => <Text color={COLOR.dim}>{one}</Text>)
   if (all.length === 0) return { body: failures.length > 0 ? <Box flexDirection="column">{errors}</Box> : <Text dimColor>No watched PRs.</Text>, entries: [] }
@@ -97,9 +136,12 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
         <Box flexDirection="column">
           {group(ctx, one.title, one.title.startsWith("Merged") ? merged.length : one.rows.length, one.color, i === 0)}
           {one.title.startsWith('Merged') && known && <Text color={COLOR.dim}>{clip(ARCH_KEY, ctx.width)}</Text>}
-          {one.rows.map(({ pr, arch }) => {
+          {one.rows.map(({ pr, arch, depth }) => {
             const actions = prActions($, ctx, pr)
-            const built = { ...prCard(ctx, pr, arch), actions: arch === undefined ? actions : actions.filter(one => one.id !== 'review' && one.id !== 'approve'), side: arch === undefined ? prSide($, ctx, pr) : [], below: noteBox($, ctx, pr) }
+            const reviewer = findReviewer(ctx.agents, pr)
+            const archActions = arch === 'unsynced' ? syncAction($, ctx, pr) : []
+            const tag = reviewer === undefined ? undefined : reviewTag(ctx, reviewer)
+            const built = { ...prCard(ctx, pr, arch, depth), trail: tag && <Text color={tag.color}>{tag.text}</Text>, trailWidth: tag?.text.length, actions: arch === undefined ? [...actions, ...prSide($, ctx, pr)] : archActions, side: prLinks($, pr).map(link => ({ ...link, kind: 'link' as const })), panel: reviewPanel($, ctx, pr), below: noteBox($, ctx, pr) ?? (reviewer === undefined ? undefined : chatBox($, ctx, reviewer)) }
 
             return card(ctx, built, built.id === current, () => (built.id === current ? open(pr)() : setDesk($, { cursor: built.id })))
           })}
@@ -114,5 +156,14 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
     </Box>
   )
 
-  return { body, entries, extra: mergedExtra($, ctx) }
+  const picked = all.flatMap(one => one.rows).find(({ pr }) => `pr:${prKey(pr)}` === current)
+  const prKeys: KeyDef[] =
+    picked === undefined || picked.arch !== undefined
+      ? []
+      : [
+          { id: 'pr-review', hotkey: 'r', label: 'review', onPress: reviewAction($, ctx, picked.pr).onPress },
+          { id: 'pr-approve', hotkey: 'v', label: 'approve', onPress: () => pressApprove($, picked.pr) },
+        ]
+
+  return { body, entries, extra: [...prKeys, ...mergedExtra($, ctx)] }
 }

@@ -1,4 +1,4 @@
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import { hover } from '../sessions'
 
@@ -7,15 +7,14 @@ import { COLOR, clip, clipSegs, padLeft, segLength } from './ui'
 import type { DeskContext, Seg } from './ui'
 
 export type Entry = { id: string; open: () => unknown }
-export type Action = { id: string; label: string; color?: string; onPress: () => unknown }
-export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; hint?: string; actions?: Action[]; side?: Action[]; below?: unknown; trail?: unknown; trailWidth?: number }
+export type Action = { id: string; label: string; color?: string; kind?: 'fill' | 'outline' | 'link'; onPress: () => unknown }
+export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; hint?: string; actions?: Action[]; panel?: RenderChildren; side?: Action[]; below?: RenderChildren; trail?: RenderChildren; trailWidth?: number }
 export type KeyDef = { id: string; hotkey: string; label: string; onPress: () => unknown }
 
-export type Tab = { body: unknown; entries: Entry[]; extra?: KeyDef[] }
+export type Tab = { body: RenderChildren; entries: Entry[]; extra?: KeyDef[] }
 
 const META_WIDTH = 18
 const TITLE_MIN = 8
-const SIDE_WIDTH = 16
 
 export const cursorId = (entries: Entry[], cursor: string | null): string | undefined => (entries.find(one => one.id === cursor) ?? entries[0])?.id
 
@@ -74,15 +73,22 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
     )
   }
   const side = one.side ?? []
-  const body = side.length > 0 ? inner - SIDE_WIDTH - 1 : inner
+  const sideWidth = Math.max(0, ...side.map(action => [...action.label].length))
+  const body = side.length > 0 ? inner - sideWidth - 1 : inner
   const actionButton = (action: Action) => (
     <Button key={`${one.id}:${action.id}`} plain hover={hover(`${one.id}:${action.id}`, 'suggestion')} onPress={action.onPress}>
-      <Text backgroundColor={COLOR.card} color={action.color ?? COLOR.blue}>{action.label}</Text>
+      {action.kind === 'fill' ? (
+        <Text backgroundColor={action.color ?? COLOR.blue} color={COLOR.ink} bold>{` ${action.label} `}</Text>
+      ) : action.kind === 'outline' ? (
+        <Text backgroundColor={COLOR.pane} color={action.color ?? COLOR.blue}>{` ${action.label} `}</Text>
+      ) : (
+        <Text backgroundColor={COLOR.card} color={action.color ?? COLOR.blue} underline={action.kind === 'link'}>{action.label}</Text>
+      )}
     </Button>
   )
 
   return (
-    <Box flexDirection="column" width={ctx.width} borderStyle="round" borderColor={COLOR.cardBorder} backgroundColor={COLOR.card} paddingX={1}>
+    <Box flexDirection="column" width={ctx.width} borderStyle="round" borderColor={COLOR.blue} backgroundColor={COLOR.card} paddingX={1}>
       <Box flexDirection="row" gap={1}>
         {button}
         {one.trail}
@@ -92,20 +98,21 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
           {one.lines.map(line => (
             <Text backgroundColor={COLOR.card}>{clipSegs(line, body).map(part => seg(ctx, part, COLOR.card))}</Text>
           ))}
-          {one.actions !== undefined && one.actions.length > 0 ? (
-            <Box flexDirection="row" gap={2} flexWrap="wrap">
-              {one.actions.map(action => actionButton(action))}
-            </Box>
-          ) : (
-            one.hint !== undefined && <Text backgroundColor={COLOR.card} color={COLOR.dim}>{clip(one.hint, body)}</Text>
-          )}
+          {one.panel}
         </Box>
         {side.length > 0 && (
-          <Box flexDirection="column" width={SIDE_WIDTH} flexShrink={0} alignItems="flex-end">
+          <Box flexDirection="column" width={sideWidth} flexShrink={0} alignItems="flex-end">
             {side.map(action => actionButton(action))}
           </Box>
         )}
       </Box>
+      {one.actions !== undefined && one.actions.length > 0 ? (
+        <Box flexDirection="row" gap={one.actions.some(action => action.kind !== undefined) ? 1 : 2} flexWrap="wrap" marginTop={one.panel === undefined ? 0 : 1}>
+          {one.actions.map(action => actionButton(action))}
+        </Box>
+      ) : (
+        one.hint !== undefined && <Text backgroundColor={COLOR.card} color={COLOR.dim}>{clip(one.hint, inner)}</Text>
+      )}
       {one.below}
     </Box>
   )
@@ -126,15 +133,12 @@ export function keyLine($: EngineInterface, ctx: DeskContext, entries: Entry[], 
   const defs: KeyDef[] = [...move, { id: 'next-tab', hotkey: ']', label: 'tab', onPress: onTab }, { id: 'next-project', hotkey: 'n', label: 'project', onPress: onNext }, ...extra]
 
   return (
-    <Box flexDirection="column">
-      <Text color={COLOR.border}>{'─'.repeat(ctx.width)}</Text>
-      <Box flexDirection="row" gap={2} flexWrap="wrap">
+    <Box flexDirection="row" columnGap={2} flexWrap="wrap">
         {defs.map(one => (
           <Button key={one.id} plain hotkey={one.hotkey} hover={hover(one.id)} onPress={one.onPress}>
             <Text color={COLOR.dim}>{one.label}</Text>
           </Button>
         ))}
-      </Box>
     </Box>
   )
 }

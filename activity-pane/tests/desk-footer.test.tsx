@@ -13,12 +13,12 @@ async function footer($: any) {
   return $.ui.mount(MODE)
 }
 
-test('with items that need me the footer shows desk N after PRs, and pressing it opens the desk', async ($, on) => {
+test('with items that need me the footer shows desk N, and pressing it opens the desk', async ($, on) => {
   const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
   f.run = ghFake([mine(21), mine(22)])
   const ui = await footer($)
   const buttons = await ui.findAll({ type: 'Button' })
-  expect(buttons.map((one: any) => one.text)).toEqual(['Files ›', 'PRs ›', 'Desk 2 ●'.padEnd('Desk 99 ●'.length)])
+  expect(buttons.map((one: any) => one.text)).toEqual(['Desk 2 ●'])
   await ui.press({ key: 'open-desk' })
   expect(f.opened.at(-1)).toMatchObject({ id: 'desk' })
   await ui.unmount()
@@ -37,6 +37,6 @@ test('with nothing that needs me the footer still shows a plain Desk button that
   const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG } })
   f.run = ghFake(others, [])
   const ui = await footer($)
-  expect((await ui.findAll({ type: 'Button' })).map((one: any) => one.text)).toEqual(['Files ›', 'PRs ›', 'Desk ›'.padEnd('Desk 99 ●'.length)])
+  expect((await ui.findAll({ type: 'Button' })).map((one: any) => one.text)).toEqual(['Desk ›'])
   await ui.unmount()
 })

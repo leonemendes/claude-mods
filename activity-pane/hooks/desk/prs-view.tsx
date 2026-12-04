@@ -1,18 +1,18 @@
 import type { EngineInterface } from 'claude-code'
 
 import { openUrl } from '../prs'
-import { copyAttach, hover } from '../sessions'
+import { age, hover } from '../sessions'
 
-import { showLogs } from './agents-view'
+import { toggleChat } from './agents-view'
 import { linkPr } from './classify'
-import { reviewName } from './architecture'
+import { findReviewer } from './architecture'
 import { prGraphiteUrl, prUrl } from './github'
 import { pressApprove, pressMerge, reviewPr, sendNote } from './pr-actions'
 import { setDesk } from './state'
-import { CHECK, COLOR, clip } from './ui'
+import { CHECK, COLOR, clip, launchFor } from './ui'
 import type { DeskContext } from './ui'
 import type { Action } from './card'
-import type { ArchState, DeskPr, NoteKind } from './types'
+import type { ArchState, DeskPr, LinkedAgent, NoteKind } from './types'
 
 const MERGED_MAX = 8
 
@@ -24,16 +24,35 @@ export function mergedPrs(ctx: DeskContext): { pr: DeskPr; arch: ArchState | und
     .slice(0, MERGED_MAX)
 }
 
-export function findings(logs: string | undefined): number {
-  return (logs ?? '').split('\n').filter(line => line.trimStart().startsWith('●')).length
+const FINDINGS_SHOWN = 6
+const SEVERITY: Record<string, { mark: string; color: string }> = { important: { mark: '●', color: COLOR.red }, pre_existing: { mark: '●', color: COLOR.amber }, nit: { mark: '·', color: COLOR.dim } }
+
+const isReviewing = (agent: LinkedAgent): boolean => agent.state === 'working' || agent.state === 'blocked'
+
+export function reviewSummary(ctx: DeskContext, reviewer: LinkedAgent): string {
+  if (isReviewing(reviewer)) return 'reviewing'
+  const found = ctx.reviews[reviewer.id]
+  if (!found) return reviewer.state
+  if (found.length === 0) return 'no findings'
+  const count = (severity: string) => found.filter(one => one.severity === severity).length
+  const parts: [number, string][] = [[count('important'), 'important'], [count('pre_existing'), 'pre-existing'], [count('nit'), count('nit') === 1 ? 'nit' : 'nits']]
+
+  return parts.filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(' · ')
+}
+
+export function reviewAction($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action {
+  const reviewer = findReviewer(ctx.agents, pr)
+  if (reviewer === undefined) return { id: 'review', label: 'Review with Claude', kind: 'fill', color: COLOR.blue, onPress: () => reviewPr($, launchFor(ctx, 'review'), pr) }
+  const isOpen = ctx.state.reply?.id === reviewer.id
+  const label = isOpen ? 'Close review' : isReviewing(reviewer) ? 'Reviewing' : 'See review'
+
+  return { id: 'review', label, kind: 'fill', color: isReviewing(reviewer) ? COLOR.amber : COLOR.purple, onPress: () => toggleChat($, ctx, reviewer) }
 }
 
 export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
   const { Box, Button, Text } = ctx.ui
-  const reviewer = ctx.agents.find(one => one.name === reviewName(pr))
   const issue = [...ctx.model.groups.needs, ...ctx.model.groups.progress, ...ctx.model.groups.todo, ...ctx.model.groups.backlog].find(row => linkPr(pr, row.issue))
   const isOpen = pr.mergedAt === undefined
-  const logs = reviewer === undefined ? undefined : ctx.state.logs[reviewer.id]
 
   return (
     <Box flexDirection="column">
@@ -45,16 +64,10 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
         {isOpen && pr.checks !== 'none' && <Text color={CHECK[pr.checks].color}>{` checks ${CHECK[pr.checks].mark}`}</Text>}
         {issue !== undefined && <Text color="suggestion">{` ${issue.issue.key}`}</Text>}
       </Text>
-      {reviewer !== undefined && (
-        <Box flexDirection="column" marginTop={1}>
-          <Text color="merged" bold>{`Claude review · ${logs === undefined ? reviewer.state : `${findings(logs)} findings`}`}</Text>
-          {logs !== undefined && logs.split('\n').filter(line => line.trimStart().startsWith('●')).map(line => <Text>{clip(line.trim(), ctx.width - 4)}</Text>)}
-          <Button key="findings" plain hotkey="f" hover={hover('findings')} label="read findings · nothing posted to GitHub" onPress={() => showLogs($, ctx, reviewer)} />
-        </Box>
-      )}
+      {reviewPanel($, ctx, pr)}
       {isOpen && (
         <Box flexDirection="row" gap={2} marginTop={1}>
-          <Button key="review" plain hotkey="r" hover={hover('review')} label="review with Claude" onPress={() => reviewPr($, ctx.launch, pr)} />
+          <Button key="review" plain hotkey="r" hover={hover('review')} label={reviewAction($, ctx, pr).label} onPress={reviewAction($, ctx, pr).onPress} />
           <Button key="approve" plain hotkey="v" hover={hover('approve', 'success')} label="approve…" onPress={() => pressApprove($, pr)} />
         </Box>
       )}
@@ -73,9 +86,9 @@ export function prSide($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action
   const open = (kind: NoteKind) => () => setDesk($, { note: ctx.state.note?.key === key && ctx.state.note.kind === kind ? null : { key, kind, text: '' } })
 
   return [
-    { id: 'request', label: 'request changes', color: COLOR.amber, onPress: open('request') },
-    { id: 'comment', label: 'comment', color: COLOR.blue, onPress: open('comment') },
-    { id: 'merge', label: isMerging ? 'merge? again' : 'merge', color: isMerging ? 'warning' : COLOR.purple, onPress: () => pressMerge($, pr) },
+    { id: 'request', label: 'Request changes', kind: 'outline', color: COLOR.amber, onPress: open('request') },
+    { id: 'comment', label: 'Comment', kind: 'outline', color: COLOR.blue, onPress: open('comment') },
+    { id: 'merge', label: isMerging ? 'Merge? press again' : 'Merge', kind: 'outline', color: isMerging ? COLOR.amber : COLOR.purple, onPress: () => pressMerge($, pr) },
   ]
 }
 
@@ -102,20 +115,63 @@ export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
 
 export function prActions($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action[] {
   const isConfirming = ctx.state.confirm === `approve:${prKey(pr)}`
-  const reviewer = ctx.agents.find(one => one.name === reviewName(pr))
-  const review: Action[] =
-    reviewer === undefined
-      ? [{ id: 'review', label: 'review with Claude', onPress: () => reviewPr($, ctx.launch, pr) }]
-      : [
-          { id: 'review-attach', label: 'attach to review', color: COLOR.purple, onPress: () => copyAttach($, reviewer.id, ctx.e.surface) },
-          { id: 'review-output', label: 'review output', color: COLOR.purple, onPress: () => showLogs($, ctx, reviewer) },
-        ]
 
   return [
-    ...review,
-    { id: 'approve', label: isConfirming ? 'approve? click again' : 'approve', color: isConfirming ? 'warning' : COLOR.green, onPress: () => pressApprove($, pr) },
+    reviewAction($, ctx, pr),
+    { id: 'approve', label: isConfirming ? 'Approve? press again' : 'Approve', kind: 'fill', color: isConfirming ? COLOR.amber : COLOR.green, onPress: () => pressApprove($, pr) },
+  ]
+}
+
+export function prLinks($: EngineInterface, pr: DeskPr): Action[] {
+  return [
     { id: 'github', label: 'GitHub ↗', onPress: () => openUrl($, prUrl(pr)) },
     { id: 'graphite', label: 'Graphite ↗', onPress: () => openUrl($, prGraphiteUrl(pr)) },
   ]
 }
 
+export function reviewPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
+  const reviewer = findReviewer(ctx.agents, pr)
+  if (reviewer === undefined) return undefined
+  const { Box, Button, Text } = ctx.ui
+  const found = ctx.reviews[reviewer.id] ?? []
+  const room = ctx.width - 8
+  const isChatOpen = ctx.state.reply?.id === reviewer.id
+
+  return (
+    <Box flexDirection="column" borderStyle="round" borderColor={COLOR.border} backgroundColor={COLOR.pane} paddingX={1} marginTop={1}>
+      <Box flexDirection="row">
+        <Text bold color={COLOR.purple} backgroundColor={COLOR.pane}>{`Claude review · ${reviewSummary(ctx, reviewer)}`}</Text>
+        <Box flexGrow={1} />
+        <Text color={COLOR.dim} backgroundColor={COLOR.pane}>{`${reviewer.state} · ${age(reviewer.startedAt, ctx.now)}`}</Text>
+      </Box>
+      {reviewer.detail !== null && <Text color={COLOR.dim} backgroundColor={COLOR.pane}>{clip(reviewer.detail, room)}</Text>}
+      {found.slice(0, FINDINGS_SHOWN).map(one => {
+        const look = SEVERITY[one.severity] ?? SEVERITY.important!
+        return (
+          <Text backgroundColor={COLOR.pane}>
+            <Text color={look.color} backgroundColor={COLOR.pane}>{`${look.mark} `}</Text>
+            <Text color={COLOR.text} backgroundColor={COLOR.pane}>{clip(one.text, room - 2)}</Text>
+          </Text>
+        )
+      })}
+      {found.length > FINDINGS_SHOWN && <Text color={COLOR.dim} backgroundColor={COLOR.pane}>{`+ ${found.length - FINDINGS_SHOWN} more in the chat`}</Text>}
+      <Box flexDirection="row" gap={2}>
+        {!isChatOpen && (
+          <Button key={`chat:${prKey(pr)}`} plain hover={hover(`chat:${prKey(pr)}`)} onPress={() => toggleChat($, ctx, reviewer)}>
+            <Text color={COLOR.purple} backgroundColor={COLOR.pane}>chat with review</Text>
+          </Button>
+        )}
+        <Text color={COLOR.dim} backgroundColor={COLOR.pane}>nothing posted to GitHub</Text>
+      </Box>
+    </Box>
+  )
+}
+
+export function reviewTag(ctx: DeskContext, reviewer: LinkedAgent): { text: string; color: string } {
+  if (isReviewing(reviewer)) return { text: '◌ reviewing', color: COLOR.amber }
+  const found = ctx.reviews[reviewer.id]
+  if (!found) return { text: '◆ reviewed', color: COLOR.purple }
+  const important = found.filter(one => one.severity === 'important').length
+
+  return { text: important > 0 ? `◆ ${important} important` : found.length > 0 ? `◆ ${found.length} minor` : '◆ clean', color: important > 0 ? COLOR.red : COLOR.purple }
+}

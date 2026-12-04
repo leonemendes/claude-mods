@@ -5,13 +5,20 @@ import type { Agent } from '../../types'
 import { readAgents } from '../sessions'
 
 import { mentions } from './classify'
-import type { DeskData, DeskIssue, DeskRepo, LinkedAgent } from './types'
+import type { ChatLine, DeskData, DeskIssue, DeskRepo, LinkedAgent, ReviewFinding } from './types'
 
 const AGENT_ID = /^[0-9a-f]{8}$/
 const RUN_TIMEOUT_MS = 60_000
 const LOG_LINES = 24
 const PEEK_STEPS = 6
 const PEEK_TEXT = 12
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const CHAT_ROWS = 800
+const CHAT_KEEP = 16
+const CHAT_TIMEOUT_MS = 10_000
+const PEER = /<cross-session-message[^>]*>\n?([\s\S]*?)\n?<\/cross-session-message>/
+const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g
+const TAG = /<[^>]+>/g
 
 export function linkAgents(agents: Agent[], issueKeys: string[]): LinkedAgent[] {
   return agents.map(agent => {
@@ -97,4 +104,119 @@ export async function agentLogs($: EngineInterface, id: string): Promise<string>
   if (!AGENT_ID.test(id)) return ''
 
   return $.fs.read(`${$.plugin.root}/../../jobs/${id}/timeline.jsonl`).then(peek, () => '')
+}
+
+type Row = { type?: string; isMeta?: boolean; isSidechain?: boolean; message?: { content?: unknown } }
+
+function rowText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+
+  return content.flatMap(block => (block?.type === 'text' && typeof block.text === 'string' ? [block.text] : [])).join('\n')
+}
+
+function chatLine(row: Row): ChatLine[] {
+  if (row.isSidechain || (row.type !== 'user' && row.type !== 'assistant')) return []
+  const raw = rowText(row.message?.content).replace(REMINDER, '')
+  const peer = PEER.exec(raw)?.[1]
+  if (row.isMeta && peer === undefined) return []
+  const isTagged = peer === undefined && row.type === 'user' && raw.trimStart().startsWith('<')
+  if (isTagged && !raw.includes('<command-name>')) return []
+  const text = (peer ?? (isTagged ? raw.replace(TAG, ' ').replace(/\s+/g, ' ') : raw)).trim()
+  if (text === '') return []
+
+  return [{ role: row.type === 'user' ? 'you' : 'agent', text }]
+}
+
+const cells = (row: string): string[] => row.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim())
+
+// shortcut: Markdown lays tables out wider than a desk card, so rows become bullets; drop this once Markdown fits its box.
+export function tablesAsLists(text: string): string {
+  return text
+    .split('\n')
+    .filter(line => !/^\s*\|?\s*:?-{3,}/.test(line))
+    .map((line, i, all) => {
+      if (!line.trimStart().startsWith('|')) return line
+      const [first = '', ...rest] = cells(line)
+      const isHeader = !all[i - 1]?.trimStart().startsWith('|')
+      return isHeader ? `**${[first, ...rest].join(' · ')}**` : `- **${first}** · ${rest.join(' · ')}`
+    })
+    .join('\n')
+}
+
+function wrapRows(line: string, width: number): number {
+  let rows = 1
+  let col = 0
+  for (const word of line.split(/\s+/).filter(Boolean)) {
+    const len = [...word].length
+    col = col === 0 ? len : col + 1 + len <= width ? col + 1 + len : ((rows += 1), len)
+    while (col > width) {
+      rows += 1
+      col -= width
+    }
+  }
+  return rows
+}
+
+export function markdownRows(text: string, width: number): number {
+  let isFence = false
+  let rows = 0
+  for (const raw of text.split('\n')) {
+    if (/^\s*```/.test(raw)) {
+      isFence = !isFence
+      continue
+    }
+    const line = isFence ? raw : raw.replace(/^#{1,6}\s+/, '').replace(/\*\*|`/g, '')
+    const indent = /^\s*([-*]|\d+\.)\s/.test(line) ? 2 : 0
+    rows += wrapRows(line, Math.max(10, width - indent))
+  }
+  return rows
+}
+
+export function chatLines(jsonl: string): ChatLine[] {
+  return jsonl
+    .split('\n')
+    .flatMap(line => {
+      try {
+        return chatLine(JSON.parse(line) as Row)
+      } catch {
+        return []
+      }
+    })
+    .slice(-CHAT_KEEP)
+}
+
+async function transcriptTail($: EngineInterface, sessionId: string): Promise<string> {
+  if (!SESSION_ID.test(sessionId)) return ''
+  const ran = await $.process.run(['/bin/zsh', '-c', `tail -n ${CHAT_ROWS} "$HOME"/.claude/projects/*/"$1".jsonl`, 'zsh', sessionId], { timeoutMs: CHAT_TIMEOUT_MS })
+
+  return ran.exitCode === 0 ? ran.stdout : ''
+}
+
+export async function agentChat($: EngineInterface, sessionId: string): Promise<ChatLine[]> {
+  return chatLines(await transcriptTail($, sessionId))
+}
+
+type ToolUse = { type?: string; name?: string; input?: { findings?: { severity?: unknown; short_summary?: unknown; summary?: unknown }[] } }
+
+export function reviewFindings(jsonl: string): ReviewFinding[] | null {
+  const rows = jsonl.split('\n').flatMap(line => {
+    try {
+      return [JSON.parse(line) as Row]
+    } catch {
+      return []
+    }
+  })
+  const call = rows
+    .filter(row => row.type === 'assistant' && !row.isSidechain && Array.isArray(row.message?.content))
+    .flatMap(row => row.message!.content as ToolUse[])
+    .filter(block => block?.type === 'tool_use' && block.name === 'ReportFindings')
+    .at(-1)
+  if (call === undefined) return null
+
+  return (call.input?.findings ?? []).map(one => ({ severity: String(one.severity ?? 'important'), text: String(one.short_summary ?? one.summary ?? '') }))
+}
+
+export async function agentFindings($: EngineInterface, sessionId: string): Promise<ReviewFinding[] | null> {
+  return reviewFindings(await transcriptTail($, sessionId))
 }

@@ -449,7 +449,7 @@ test('each meeting in the footer carries its join link', async ($, on) => {
   expect(writes.at(-1)?.data.calendar.map((part: any) => part.url)).toEqual(['https://meet.google.com/abc', 'https://calendar.google.com/event?eid=b'])
 })
 
-test('the Files and PRs buttons at the end of the mode line count their items and toggle their own panes', async ($, on) => {
+test('the mode line keeps only the Desk button; Files and PRs moved to the desk This chat page', async ($, on) => {
   const opened: unknown[] = []
   base(on, opened)
   const closed: unknown[] = []
@@ -463,16 +463,8 @@ test('the Files and PRs buttons at the end of the mode line count their items an
 
   const footer = await $.ui.mount({ plugin: 'activity-pane', component: 'SessionMode', surface: 'terminal', props: { modes: ['focus'] } } as never)
   expect((await footer.find({ type: 'Text', text: /focus/ }))?.text).toBe('focus')
-  const [button, prsButton] = await footer.findAll({ type: 'Button' })
-  expect([button!.text, prsButton!.text]).toEqual(['Files 1 ›', 'PRs 1 ›'])
-  const before = opened.length
-  await footer.press({ key: button!.key! })
-  expect(opened.length).toBe(before + 1)
-  shown = true
-  await footer.press({ key: button!.key! })
-  expect(closed.length).toBe(1)
-  await footer.press({ key: prsButton!.key! })
-  expect((opened.at(-1) as any)?.id).toBe('prs')
+  const buttons = await footer.findAll({ type: 'Button' })
+  expect(buttons.map((one: any) => one.key)).toEqual(['open-desk'])
   await footer.unmount()
 
   const desktop = await $.ui.mount({ plugin: 'activity-pane', component: 'SessionMode', surface: 'desktop', props: { modes: [] } } as never)
@@ -480,7 +472,7 @@ test('the Files and PRs buttons at the end of the mode line count their items an
   await desktop.unmount()
 })
 
-test('with a footer layout from the status line, the Files button sits after the status text and the Compass button', async ($, on) => {
+test('with a footer layout from the status line, the Desk button sits after the status text and the Compass button', async ($, on) => {
   base(on)
   on('session.id', () => ({ value: 's1' }))
   on('env.get', (_: unknown, e: any) => ({ value: e.name === 'HOME' ? '/home/u' : undefined }))
@@ -494,8 +486,8 @@ test('with a footer layout from the status line, the Files button sits after the
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   const footer = await $.ui.mount({ plugin: 'activity-pane', component: 'SessionMode', surface: 'terminal', props: { modes: [] }, viewport: { columns: 75, rows: 40 } } as never)
   const box = (await footer.findAll({ type: 'Box' })).find((one: any) => one.props?.position === 'absolute') as any
-  expect(box?.props).toMatchObject({ top: 0, left: 30 + 15 + 2 + 2 - (75 - 3), width: 'Files ›'.length + 2 + 'PRs ›'.length + 2 + 'Desk 99 ●'.length })
-  expect((await footer.find({ type: 'Button' }))?.text).toBe('Files ›')
+  expect(box?.props).toMatchObject({ top: 0, left: 30 + 15 + 2 + 2 - (75 - 3), width: 'Desk ›'.length })
+  expect((await footer.find({ type: 'Button' }))?.key).toBe('open-desk')
   await footer.unmount()
 })
 
@@ -516,7 +508,7 @@ test('a file with many changes shows every change in its diff view', async ($, o
   await ui.unmount()
 })
 
-test('opening or closing Files never asks the status line to drop rows, the buttons keep their own line', async ($, on) => {
+test('opening or closing the desk from the footer never asks the status line to drop rows, the buttons keep their own line', async ($, on) => {
   const opened: unknown[] = []
   base(on, opened)
   const writes = footerWrites(on)
@@ -532,7 +524,7 @@ test('opening or closing Files never asks the status line to drop rows, the butt
 
   await footer.press({ key: button!.key! })
   expect(writes.at(-1)?.data).not.toHaveProperty('isCompact')
-  expect(writes.at(-1)?.data.buttonWidth).toBe('Files ›'.length + 2 + 'PRs ›'.length + 2 + 'Desk 99 ●'.length)
+  expect(writes.at(-1)?.data.buttonWidth).toBe('Desk ›'.length)
   await footer.unmount()
 })
 
@@ -730,9 +722,9 @@ test('opening any popup closes the mod\'s other panes first, so one replaces the
   expect(closed).toEqual(['activity', 'sessions'])
   expect(opened.at(-1)).toMatchObject({ id: 'model' })
   open = ['model']
-  await footer.press({ key: 'open-files' })
+  await footer.press({ key: 'open-desk' })
   expect(closed).toEqual(['activity', 'sessions', 'model'])
-  expect(opened.at(-1)).toMatchObject({ id: 'activity' })
+  expect(opened.at(-1)).toMatchObject({ id: 'desk' })
   await footer.unmount()
 })
 

@@ -66,7 +66,7 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
     if (Object.keys(f.files).some(path => path === e.path || path.startsWith(`${e.path}/`))) return { value: { kind: 'directory', size: 0, mtimeMs: 0, isLink: false, version: '1' } }
     throw new Error('ENOENT')
   })
-  on('fs.write', () => ({ value: undefined }))
+  on('fs.write', (_: unknown, e: any) => ((f.files[e.path] = e.content ?? e.text ?? e.data), { value: undefined }))
   on('ui.copy', (_: unknown, e: any) => (f.copied.push(e.text), { value: { isCopied: true } }))
   on('prompt.submit', (_: unknown, e: any) => (f.submitted.push({ text: e.text, asUser: e.asUser ?? e.origin?.asUser }), { text: e.text }))
   on('process.run', async (_: unknown, e: any) => {
@@ -122,7 +122,7 @@ export async function mountLoaded($: any, f: Fakes, columns = 100) {
 }
 
 const texts = async (ui: any) => (await ui.findAll({ type: 'Text' })).map((one: any) => String(one.text))
-export const hasText = async (ui: any, re: RegExp) => (await texts(ui)).some(text => re.test(text))
+export const hasText = async (ui: any, re: RegExp) => (await texts(ui)).some((text: string) => re.test(text))
 export const inputNode = async (ui: any, key: string): Promise<any> => ui.find({ type: 'Input', key } as never)
 export const keys = async (ui: any): Promise<string[]> => (await ui.findAll({ type: 'Button' })).map((one: any) => String(one.key))
 

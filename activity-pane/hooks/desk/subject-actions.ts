@@ -18,7 +18,7 @@ export function runClassify($: EngineInterface, ctx: DeskContext, isForced: bool
   return withBusy($, 'classify', async () => {
     await setDesk($, { isClassifying: true, classifyError: null })
     try {
-      const subjects = await classifyItems($, projectItems(ctx), (await readData($)).subjects, isForced)
+      const subjects = await classifyItems($, projectItems(ctx), (await readData($)).subjects, isForced, ctx.runs.classify)
       await setData($, data => ({ ...data, subjects }))
       await setDesk($, { groupBy: 'subject' })
     } catch (error) {

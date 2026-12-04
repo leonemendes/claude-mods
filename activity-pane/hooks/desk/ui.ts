@@ -1,7 +1,8 @@
-import type { EngineInterface, RenderInput } from 'claude-code'
+import type { EngineInterface, RenderInput, CommandInfo } from 'claude-code'
 
 import type { ProjectModel } from './model'
-import type { DeskData, DeskProject, DeskUi, LinkedAgent } from './types'
+import { runFlags } from './config'
+import type { DeskData, DeskProject, DeskUi, LinkedAgent, ReviewFinding, RunKind, RunSetting } from './types'
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>
 export type DeskContext = {
@@ -12,8 +13,11 @@ export type DeskContext = {
   project: DeskProject
   model: ProjectModel
   agents: LinkedAgent[]
+  reviews: Record<string, ReviewFinding[] | null>
+  commands: CommandInfo[]
   unlinked: LinkedAgent[]
   launch: string[]
+  runs: Partial<Record<RunKind, RunSetting>>
   pendingStop: string | null
   isRepoFound: boolean
   now: number
@@ -22,7 +26,7 @@ export type DeskContext = {
 
 export const clip = (text: string, width: number): string => (text.length > width ? text.slice(0, Math.max(1, width - 1)) + '…' : text)
 
-export const COLOR = { amber: '#f0b45a', green: '#5fd39a', blue: '#7aa2ff', red: '#ff7b7b', purple: '#c792ea', dim: '#8b93a3', text: '#c4c9d4', selected: '#1d2333', card: '#1a2030', border: '#2a2f3a', cardBorder: '#3a4258' } as const
+export const COLOR = { pane: '#12151c', ink: '#0b1020', amber: '#f0b45a', green: '#5fd39a', blue: '#7aa2ff', red: '#ff7b7b', purple: '#c792ea', dim: '#8b93a3', text: '#c4c9d4', selected: '#1d2333', card: '#1a2030', border: '#2a2f3a', cardBorder: '#3a4258' } as const
 
 export const CHECK = { pass: { mark: '✓', color: COLOR.green }, fail: { mark: '✗', color: COLOR.red }, pending: { mark: '…', color: COLOR.amber }, none: { mark: '', color: COLOR.dim } } as const
 
@@ -66,3 +70,5 @@ export function ageText(at: number | null, now: number, isLoading: boolean): str
 
   return `refreshed ${seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`} ago`
 }
+
+export const launchFor = (ctx: DeskContext, kind: RunKind): string[] => [...ctx.launch, ...runFlags(ctx.runs[kind])]

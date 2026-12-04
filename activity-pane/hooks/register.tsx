@@ -11,6 +11,7 @@ import { ANCHOR, footerSlot, hasAnchor, slotLeft, writeFooter } from './footer'
 import { refreshDesk, REFRESH_MS } from './desk/refresh'
 import { readNeeds } from './desk/state'
 import { deskPane } from './desk/view'
+import { chatScroll, disarm } from './desk/agents-view'
 import { replyIcon } from './icon'
 import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
 import { branchPrUrl, fetchStatus, lineCounts, openUrl, statusColor } from './prs'
@@ -256,7 +257,6 @@ const PR_PILL = /\s*·\s*PR #\d+/
 
 const FOOTER_GAP = 2
 const DESK_MAX = 99
-const DESK_SLOT = `Desk ${DESK_MAX} ●`.length
 
 type Labels = { files: string; pulls: string; desk: string; needs: boolean }
 
@@ -265,10 +265,10 @@ async function footerLabels($: EngineInterface): Promise<Labels> {
   const pulls = (await read($, prs)).length
   const needs = await readNeeds($)
 
-  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: (needs > 0 ? `Desk ${Math.min(needs, DESK_MAX)} ●` : 'Desk ›').padEnd(DESK_SLOT), needs: needs > 0 }
+  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: (needs > 0 ? `Desk ${Math.min(needs, DESK_MAX)} ●` : 'Desk ›'), needs: needs > 0 }
 }
 
-const footerWidth = (labels: Labels) => labels.files.length + FOOTER_GAP + labels.pulls.length + FOOTER_GAP + DESK_SLOT
+const footerWidth = (labels: Labels) => labels.desk.length
 
 async function isPaneShown($: EngineInterface, id: string = PANE): Promise<boolean> {
   return (await $.ui.panes().catch(() => [])).some(one => one.id === id && one.isShown)
@@ -380,6 +380,8 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: DESK_PANE }, ($, e) => deskPane($, e))
+  on('ui.scroll', { component: 'Pane', requestId: DESK_PANE }, ($, e, next) => chatScroll($, e, next))
+  on('ui.press', { plugin: 'activity-pane' }, ($, e, next) => disarm($, e, next))
 
   on('ui.open', async ($, e, next) => {
     const opened = await next(e)
@@ -566,8 +568,6 @@ export const register: Register = on => {
     const below = await withRowButtons($, e, await next(e))
     const button = (
       <Box flexDirection="row" gap={FOOTER_GAP}>
-        <Button key="open-files" plain hover={hover('open-files')} label={labels.files} onPress={() => togglePane($)} />
-        <Button key="open-prs" plain hover={hover('open-prs')} label={labels.pulls} onPress={() => togglePane($, PR_PANE)} />
         <Button key="open-desk" plain hover={hover('open-desk', labels.needs ? 'warning' : undefined)} onPress={() => togglePane($, DESK_PANE)}>
           <Text color={labels.needs ? 'warning' : undefined}>{labels.desk}</Text>
         </Button>

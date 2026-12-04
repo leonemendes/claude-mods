@@ -7,7 +7,7 @@ import type { Card, Entry, KeyDef, Tab } from './card'
 import { detail, openIssue, who } from './issues-view'
 import type { Row } from './model'
 import { prCard } from './prs-list'
-import { prActions, prKey } from './prs-view'
+import { prActions, prKey, prLinks } from './prs-view'
 import { openUrl } from '../prs'
 import type { Action } from './card'
 import { setDesk } from './state'
@@ -45,10 +45,9 @@ function issueActions($: EngineInterface, ctx: DeskContext, row: Row): Action[] 
   const agent = row.agents[0]
 
   return [
-    { id: 'act', label: agent === undefined ? 'act' : 'act again', color: COLOR.green, onPress: async () => { await openIssue($, key); await setDesk($, { confirm: `act:${key}`, repo: 0 }) } },
-    { id: 'ask', label: 'ask in chat', onPress: () => $.prompt.submit({ text: `Look at ${key}`, asUser: true }) },
-    ...(agent === undefined ? [] : [{ id: 'attach', label: 'attach', color: COLOR.amber, onPress: () => copyAttach($, agent.id, ctx.e.surface) }]),
-    { id: 'linear', label: 'Linear ↗', onPress: () => openUrl($, row.issue.url) },
+    { id: 'act', label: agent === undefined ? 'Act' : 'Act again', kind: 'fill', color: COLOR.green, onPress: async () => { await openIssue($, key); await setDesk($, { confirm: `act:${key}`, repo: 0 }) } },
+    { id: 'ask', label: 'Ask in chat', kind: 'outline', color: COLOR.blue, onPress: () => $.prompt.submit({ text: `Look at ${key}`, asUser: true }) },
+    ...(agent === undefined ? [] : [{ id: 'attach', label: 'Attach', kind: 'outline' as const, color: COLOR.amber, onPress: () => copyAttach($, agent.id, ctx.e.surface) }]),
   ]
 }
 
@@ -88,8 +87,8 @@ export function issuesTab($: EngineInterface, ctx: DeskContext): Tab {
   if (chosen) return { body: detail($, ctx, chosen), entries: [] }
   if (ctx.project.linear.length === 0) return { body: <Text dimColor>No Linear project set for this project.</Text>, entries: [] }
   const notice = model.issuesError !== null && <Text color={COLOR.amber}>{`connect Linear in claude.ai${model.issueCount > 0 ? ' (showing cached issues)' : ''}`}</Text>
-  const issueItem = (row: Row): Item => ({ id: `issue:${row.issue.key}`, build: () => ({ ...issueCard(ctx, row), actions: issueActions($, ctx, row) }), open: () => openIssue($, row.issue.key) })
-  const prItem = (pr: DeskPr): Item => ({ id: `pr:${prKey(pr)}`, build: () => ({ ...prCard(ctx, pr), actions: prActions($, ctx, pr) }), open: () => setDesk($, { tab: 'prs', selected: `pr:${prKey(pr)}`, confirm: null }) })
+  const issueItem = (row: Row): Item => ({ id: `issue:${row.issue.key}`, build: () => ({ ...issueCard(ctx, row), actions: issueActions($, ctx, row), side: [{ id: 'linear', label: 'Linear ↗', kind: 'link' as const, onPress: () => openUrl($, row.issue.url) }] }), open: () => openIssue($, row.issue.key) })
+  const prItem = (pr: DeskPr): Item => ({ id: `pr:${prKey(pr)}`, build: () => ({ ...prCard(ctx, pr), actions: prActions($, ctx, pr), side: prLinks($, pr).map(link => ({ ...link, kind: 'link' as const })) }), open: () => setDesk($, { tab: 'prs', selected: `pr:${prKey(pr)}`, confirm: null }) })
   const bySubject = new Map<string, Row[]>()
   if (state.groupBy === 'subject') {
     for (const row of rows) {

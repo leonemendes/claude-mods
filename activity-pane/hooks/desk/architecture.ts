@@ -110,6 +110,13 @@ export const initArgv = (launch: string[], repoName: string): string[] => launch
 
 export const reviewName = (pr: DeskPr): string => `review · ${pr.repo.split('/')[1] ?? pr.repo}#${pr.number}`
 
+const TAGS = /^(?:[a-z]+ · )+/
+const REVIEW_TARGET = /^[\w.-]+#\d+$/
+
+export const reviewTarget = (name: string): string => name.replace(TAGS, '')
+export const isReview = (name: string): boolean => REVIEW_TARGET.test(reviewTarget(name))
+export const findReviewer = <A extends { name: string }>(agents: A[], pr: DeskPr): A | undefined => agents.find(one => reviewTarget(one.name) === reviewTarget(reviewName(pr)))
+
 export const reviewArgv = (launch: string[], pr: DeskPr): string[] => launchArgv(launch, reviewName(pr), `/code-review https://github.com/${pr.repo}/pull/${pr.number}`)
 
 export const approveArgs = (pr: DeskPr): string[] => ['pr', 'review', String(pr.number), '-R', pr.repo, '--approve']

@@ -5,7 +5,9 @@ import { hover, loadAgents } from '../sessions'
 import { act, actArgv, actPrompt } from './agents'
 import { homeDir } from './config'
 import type { Row } from './model'
+import { slashList } from './slash'
 import { setDesk, withBusy } from './state'
+import { launchFor } from './ui'
 import type { DeskContext } from './ui'
 import type { DeskIssue, DeskRepo } from './types'
 
@@ -54,21 +56,21 @@ export function actView($: EngineInterface, ctx: DeskContext, row: Row) {
           {!ctx.isRepoFound && <Text color="error">path not found</Text>}
           <Box marginTop={1} flexDirection="column">
             <Text dimColor>{draft === undefined ? 'Prompt · edit it before you start' : 'Prompt · edited'}</Text>
+            {slashList(ctx, 'act-prompt', prompt, text => setDesk($, { draft: { key: issue.key, text } }))}
             <Input
               key="act-prompt"
               rows={6}
               value={prompt}
               submitLabel="start agent"
               onInput={value => setDesk($, { draft: { key: issue.key, text: value } })}
-              onSubmit={value => (ctx.isRepoFound ? start($, ctx.launch, issue, repo, value) : undefined)}
-            />
-            {draft !== undefined && <Button key="act-reset" plain hover={hover('act-reset')} label="reset to the default prompt" onPress={() => setDesk($, { draft: null })} />}
+              onSubmit={value => (ctx.isRepoFound ? start($, launchFor(ctx, 'act'), issue, repo, value) : undefined)}
+            />            {draft !== undefined && <Button key="act-reset" plain hover={hover('act-reset')} label="reset to the default prompt" onPress={() => setDesk($, { draft: null })} />}
           </Box>
         </Box>
       )}
       {isOther && <Text color="warning">not assigned to you</Text>}
       <Box flexDirection="row" gap={2} marginTop={1}>
-        {repo !== undefined && ctx.isRepoFound && <Button key="act-go" plain hotkey="y" hover={hover('act-go', 'success')} label="start agent" onPress={() => start($, ctx.launch, issue, repo, prompt)} />}
+        {repo !== undefined && ctx.isRepoFound && <Button key="act-go" plain hotkey="y" hover={hover('act-go', 'success')} label="start agent" onPress={() => start($, launchFor(ctx, 'act'), issue, repo, prompt)} />}
         <Button key="act-cancel" plain hover={hover('act-cancel')} label="cancel" onPress={() => setDesk($, { confirm: null, draft: null })} />
       </Box>
     </Box>
