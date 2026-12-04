@@ -1,57 +1,16 @@
 import type { EngineInterface, ModelEffort } from 'claude-code'
 
-import { agentFindings, currentAgents } from './agents'
-import { isReview } from './architecture'
+import { currentAgents } from './agents'
 import { FALLBACK, expandHome, homeDir } from './config'
+import { MANAGER_GAP_MS, managerPack, packDelta, packRefs, packSize } from './manager-pack'
 import { buildProject } from './model'
 import type { ProjectModel } from './model'
 import { readData, setData } from './state'
-import type { ChatReport, DeskProject, LinkedAgent, ManagerEntry, ManagerItem, ManagerSummary, RunSetting } from './types'
+import type { DeskData, DeskProject, LinkedAgent, ManagerEntry, ManagerItem, ManagerPack, ManagerSummary, RunSetting } from './types'
 
 export const MANAGER_FILE = '~/.claude/issue-desk-manager.json'
-export const CHATS_DIR = '~/.claude/issue-desk-manager/chats'
-export const MANAGER_GAP_MS = 10 * 60_000
-const MAX_ISSUES = 40
+export const FULL_MS = 24 * 60 * 60_000
 const MAX_ITEMS = 6
-
-export const isWorkChat = (name: string): boolean => !isReview(name) && !name.startsWith('arch ·')
-
-export const projectAgents = (project: DeskProject, model: ProjectModel, agents: LinkedAgent[]): LinkedAgent[] =>
-  agents.filter(one => model.agents.includes(one) || project.repos.some(repo => (one.cwd ?? '').startsWith(repo.path)))
-
-export async function readChatReport($: EngineInterface, sessionId: string): Promise<ChatReport | null> {
-  try {
-    return JSON.parse(await $.fs.read(`${expandHome(CHATS_DIR, await homeDir($))}/${sessionId}.json`)) as ChatReport
-  } catch {
-    return null
-  }
-}
-
-export async function managerPack($: EngineInterface, project: DeskProject, model: ProjectModel, agents: LinkedAgent[]) {
-  const mine = projectAgents(project, model, agents)
-  const issues = [...model.groups.needs, ...model.groups.progress, ...model.groups.todo].slice(0, MAX_ISSUES)
-
-  return {
-    project: project.name,
-    issues: issues.map(({ issue, group }) => ({ ref: `issue:${issue.key}`, title: issue.title, status: issue.status, group, assignee: issue.assignee })),
-    prs: [...model.openPrs, ...model.mentions].map(pr => ({ ref: `pr:${pr.repo}#${pr.number}`, title: pr.title, author: pr.author, mine: pr.mine, asksMe: pr.asksMe, draft: pr.isDraft, review: pr.review, checks: pr.checks })),
-    reviews: await Promise.all(
-      mine.filter(one => isReview(one.name)).map(async one => {
-        const found = (await agentFindings($, one.sessionId)) ?? []
-        const count = (severity: string) => found.filter(finding => finding.severity === severity).length
-
-        return { ref: `agent:${one.id}`, name: one.name, state: one.state, important: count('important'), nit: count('nit'), posted: false }
-      }),
-    ),
-    chats: await Promise.all(
-      mine.filter(one => isWorkChat(one.name)).map(async one => {
-        const report = await readChatReport($, one.sessionId)
-
-        return { ref: `agent:${one.id}`, name: one.name, state: one.state, issue: one.issue, needs: one.needs, ...(report && { goal: report.goal, done: report.done, now: report.now, waiting: report.waiting }) }
-      }),
-    ),
-  }
-}
 
 export function packHash(text: string): string {
   let hash = 2166136261
@@ -71,6 +30,16 @@ export const SUMMARY_SCHEMA = {
 export const MANAGER_PROMPT = `You are the manager of one software project. Below is its state as JSON: Linear issues, open PRs, local review results (posted:false means the review was not sent to GitHub), and the work chats of its agents with their own summaries.
 Answer with JSON only: {"objective": one line on what the project is shipping now, "waiting": items that wait on the user (a question, an unposted review, a PR that asks for their review), "moving": items in progress, "blocked": items that cannot move, "next": up to 3 short actions for the user}.
 Each item is {"ref": a ref copied from the input, "title": short, "why": one short line}. At most ${MAX_ITEMS} items per list. Use only refs from the input; never invent work.`
+
+export const DELTA_PROMPT = `${MANAGER_PROMPT}
+This time the input is {"previous": your last summary, "changed": only the items that changed since, "removed": refs that are gone, "todos": the open todos if they changed}. Return the whole updated summary: keep what still holds, update what changed, drop removed refs.`
+
+export function managerRequest(pack: ManagerPack, entry: ManagerEntry | undefined, now: number, isForced: boolean): { system: string; prompt: string; isFull: boolean } {
+  const isFull = isForced || !entry?.summary || !entry.pack || entry.fullAt === undefined || now - entry.fullAt >= FULL_MS
+  if (isFull) return { system: MANAGER_PROMPT, prompt: JSON.stringify(pack), isFull }
+
+  return { system: DELTA_PROMPT, prompt: JSON.stringify({ previous: entry!.summary, ...packDelta(entry!.pack!, pack) }), isFull }
+}
 
 const items = (raw: unknown, refs: Set<string>): ManagerItem[] =>
   (Array.isArray(raw) ? raw : [])
@@ -114,39 +83,40 @@ export const isDue = (entry: ManagerEntry | undefined, hash: string, now: number
 
 const running = new Set<string>()
 
-export async function runManager($: EngineInterface, project: DeskProject, pack: Awaited<ReturnType<typeof managerPack>>, run: RunSetting | undefined, hash: string) {
+export async function runManager($: EngineInterface, project: DeskProject, pack: ManagerPack, run: RunSetting | undefined, hash: string, isForced: boolean) {
   if (running.has(project.name)) return
   running.add(project.name)
   await setData($, data => ({ ...data }))
   try {
-    const refs = new Set([...pack.issues, ...pack.prs, ...pack.reviews, ...pack.chats].map(one => one.ref))
+    const before = (await readManager($))[project.name]
+    const request = managerRequest(pack, before, Date.now(), isForced)
     const reply = await $.model
       .complete({
         model: run?.model ?? FALLBACK.manager!.model!,
         effort: (run?.effort ?? FALLBACK.manager!.effort) as ModelEffort,
-        system: MANAGER_PROMPT,
-        prompt: JSON.stringify(pack),
+        system: request.system,
+        prompt: request.prompt,
         schema: SUMMARY_SCHEMA,
         maxTokens: 2000,
         timeoutMs: 120_000,
       })
       .catch((error: unknown) => ({ isAnswered: false as const, reason: error instanceof Error ? error.message : String(error) }))
-    const summary = reply.isAnswered ? parseSummary(reply.text, refs) : null
-    const before = (await readManager($))[project.name]
-    await saveEntry($, project.name, summary ? { hash, at: Date.now(), summary, error: null } : { hash: before?.hash ?? '', at: Date.now(), summary: before?.summary ?? null, error: reply.isAnswered ? 'the reply was not a summary' : `no reply: ${reply.reason}` })
+    const summary = reply.isAnswered ? parseSummary(reply.text, packRefs(pack)) : null
+    const now = Date.now()
+    await saveEntry($, project.name, summary ? { hash, at: now, summary, error: null, pack, fullAt: request.isFull ? now : before?.fullAt } : { ...before, hash: before?.hash ?? '', at: now, summary: before?.summary ?? null, error: reply.isAnswered ? 'the reply was not a summary' : `no reply: ${reply.reason}` })
   } finally {
     running.delete(project.name)
   }
 }
 
-export async function updateManagers($: EngineInterface, projects: DeskProject[], models: Record<string, ProjectModel>, agents: LinkedAgent[], runs: Partial<Record<string, RunSetting>>, isForced = false) {
+export async function updateManagers($: EngineInterface, projects: DeskProject[], models: Record<string, ProjectModel>, agents: LinkedAgent[], data: DeskData, runs: Partial<Record<string, RunSetting>>) {
   const stored = await readManager($)
   await setData($, data => ({ ...data, manager: stored }))
   for (const project of projects) {
-    const pack = await managerPack($, project, models[project.name]!, agents)
-    if (pack.issues.length + pack.prs.length + pack.reviews.length + pack.chats.length === 0) continue
+    const pack = await managerPack($, project, models[project.name]!, agents, data)
+    if (packSize(pack) === 0) continue
     const hash = packHash(JSON.stringify(pack))
-    if (isForced || isDue(stored[project.name], hash, Date.now())) void runManager($, project, pack, runs.manager, hash)
+    if (isDue(stored[project.name], hash, Date.now())) void runManager($, project, pack, runs.manager, hash, false)
   }
 }
 
@@ -158,6 +128,6 @@ export async function runManagerNow($: EngineInterface, name: string) {
   const project = data.config.config.projects.find(one => one.name === name)
   if (project === undefined) return
   const agents = await currentAgents($, data, false)
-  const pack = await managerPack($, project, buildProject(project, data, agents), agents)
-  await runManager($, project, pack, data.config.config.runs.manager, packHash(JSON.stringify(pack)))
+  const pack = await managerPack($, project, buildProject(project, data, agents), agents, data)
+  await runManager($, project, pack, data.config.config.runs.manager, packHash(JSON.stringify(pack)), true)
 }

@@ -13,6 +13,7 @@ export type DeskPr = {
   title: string
   author: string
   headRefName: string
+  head?: string
   baseRefName?: string
   isDraft: boolean
   review: 'approved' | 'changes' | 'none'
@@ -52,7 +53,9 @@ export type ChatLine = { role: 'you' | 'agent'; text: string; isQueued?: boolean
 
 export type ManagerItem = { ref: string; title: string; why: string }
 export type ManagerSummary = { objective: string; waiting: ManagerItem[]; moving: ManagerItem[]; blocked: ManagerItem[]; next: string[] }
-export type ManagerEntry = { hash: string; at: number; summary: ManagerSummary | null; error: string | null }
+export type ManagerEntry = { hash: string; at: number; summary: ManagerSummary | null; error: string | null; pack?: ManagerPack; fullAt?: number }
+export type PackItem = { ref: string } & Record<string, unknown>
+export type ManagerPack = { project: string; issues: PackItem[]; prs: PackItem[]; reviews: PackItem[]; chats: PackItem[]; todos: string[] }
 export type ChatReport = { sessionId: string; name: string; at: number; goal: string; done: string; now: string; waiting: string }
 
 export type LinkedAgent = Agent & { issue: string | null; needs: string | null; detail: string | null; tokens: number | null }
