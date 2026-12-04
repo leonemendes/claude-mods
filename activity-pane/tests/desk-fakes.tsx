@@ -99,12 +99,13 @@ export const prJson = (number: number, extra: Record<string, unknown> = {}) => (
   ...extra,
 })
 
-export function ghFake(open: unknown[], asking: unknown[] = [], merged: unknown[] = []) {
+export function ghFake(open: unknown[], asking: unknown[] = [], merged: unknown[] = [], mentions: unknown[] = []) {
   return (argv: string[]) => {
     const args = ghArgs(argv)
     if (!args) return undefined
     if (args[0] === 'api') return { exitCode: 0, stdout: 'sam\n' }
     if (args[0] === 'auth') return { exitCode: 0, stdout: 'sam\nsam-work\n' }
+    if (args[0] === 'search') return { exitCode: 0, stdout: JSON.stringify(mentions) }
     if (args[0] === 'pr' && args.includes('--state')) {
       const list = args.includes('merged') ? merged : args.includes('--search') ? asking : open
       return { exitCode: 0, stdout: JSON.stringify(list) }

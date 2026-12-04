@@ -38,6 +38,24 @@ test('without an architecture folder the project offers to create the map, and a
   await ui.unmount()
 })
 
+test('open PRs in other repos that mention a linked repo show in their own group, without the linked repo own PRs', async ($, on) => {
+  const f = prFakes(on)
+  const mention = (repo: string, number: number) => ({ ...prJson(number), repository: { nameWithOwner: repo } })
+  const gh = ghFake([prJson(12)], [], [], [mention('acme/infra', 40), mention('acme/app', 12)])
+  const base = f.run
+  f.run = argv => (ghArgs(argv)?.[0] === 'search' ? gh(argv) : base(argv))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /Mentions this project · 1/)).toBe(true)
+  expect(await keys(ui)).toContain('pr:acme/infra#40')
+  const search = f.ran.map(one => ghArgs(one.argv)).find(args => args?.[0] === 'search')
+  expect(search?.slice(0, 7)).toEqual(['search', 'prs', '"app"', '--owner', 'acme', '--state', 'open'])
+  await ui.press({ key: 'pr:acme/infra#40' })
+  await ui.press({ key: 'pr:acme/infra#40' })
+  expect(await hasText(ui, /#40/)).toBe(true)
+  await ui.unmount()
+})
+
 test('the cursor PR card has clickable review, approve and link buttons', async ($, on) => {
   const f = prFakes(on)
   const ui = await mountLoaded($, f)

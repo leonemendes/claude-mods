@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { currentAgents } from './agents'
 import { loadConfig } from './config'
 import { archStates, mainCheckout, mapUrl } from './architecture'
-import { ghLogins, listMergedPrs, listOpenPrs } from './github'
+import { ghLogins, listMentionPrs, listMergedPrs, listOpenPrs } from './github'
 import { getIssue, listIssues, whoEmail } from './linear'
 import { buildProject } from './model'
 import { readData, setData, setNeeds } from './state'
@@ -20,6 +20,7 @@ async function loadRepos($: EngineInterface, project: DeskProject, logins: strin
     repos[repo.slug] = {
       open: open ?? [],
       merged,
+      mentions: await listMentionPrs($, repo.slug, logins),
       arch: await archStates($, repo, merged),
       main: await mainCheckout($, repo),
       error: open === null ? `could not read ${repo.slug} with gh` : null,

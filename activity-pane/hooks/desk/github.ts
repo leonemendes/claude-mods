@@ -8,6 +8,8 @@ const OPEN_FIELDS = 'number,title,author,headRefName,isDraft,reviewDecision,stat
 const MERGED_FIELDS = `${OPEN_FIELDS},mergedAt,mergeCommit`
 const MERGED_LIMIT = 8
 const OPEN_LIMIT = 200
+const MENTION_LIMIT = 20
+const MENTION_FIELDS = 'number,title,author,isDraft,repository'
 
 type Check = { conclusion?: string | null; state?: string | null; status?: string | null }
 type Raw = Record<string, any>
@@ -78,6 +80,18 @@ export async function listMergedPrs($: EngineInterface, slug: string, logins: st
   return (list ?? []).map(one => toPr(one, slug, logins, false))
 }
 
-export const prUrl = (pr: DeskPr): string => `https://github.com/${pr.repo}/pull/${pr.number}`
+export async function listMentionPrs($: EngineInterface, slug: string, logins: string[]): Promise<DeskPr[]> {
+  const [owner, name] = slug.split('/')
+  if (!owner || !name) return []
+  const argv = ['search', 'prs', `"${name}"`, '--owner', owner, '--state', 'open', '--match', 'title', '--match', 'body', '--limit', String(MENTION_LIMIT), '--json', MENTION_FIELDS]
+  const list = parseList(await gh($, argv)) ?? []
+
+  return list
+    .map(one => ({ one, repo: String(one.repository?.nameWithOwner ?? '') }))
+    .filter(({ repo }) => repo !== '' && repo !== slug)
+    .map(({ one, repo }) => toPr(one, repo, logins, false))
+}
+
+export const prUrl =(pr: DeskPr): string => `https://github.com/${pr.repo}/pull/${pr.number}`
 export const prFilesUrl = (pr: DeskPr): string => `${prUrl(pr)}/files`
 export const prGraphiteUrl = (pr: DeskPr): string => `https://app.graphite.com/github/pr/${pr.repo}/${pr.number}`

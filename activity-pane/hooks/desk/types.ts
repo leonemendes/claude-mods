@@ -44,7 +44,7 @@ export type ArchState = 'unsynced' | 'changed' | 'none' | 'model'
 
 export type LinkedAgent = Agent & { issue: string | null; needs: string | null; detail: string | null; tokens: number | null }
 
-export type RepoData = { open: DeskPr[]; merged: DeskPr[]; arch: Record<number, ArchState> | null; main: string | null; error: string | null }
+export type RepoData = { open: DeskPr[]; merged: DeskPr[]; mentions: DeskPr[]; arch: Record<number, ArchState> | null; main: string | null; error: string | null }
 
 export type DeskData = {
   config: ConfigResult | null

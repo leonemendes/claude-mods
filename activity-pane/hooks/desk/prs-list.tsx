@@ -65,7 +65,7 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
   const { Box, Text } = ctx.ui
   const { state } = ctx
   const merged = mergedPrs(ctx)
-  const chosen = [...ctx.model.watched, ...merged.map(one => one.pr)].find(one => `pr:${prKey(one)}` === state.selected)
+  const chosen = [...ctx.model.watched, ...ctx.model.mentions, ...merged.map(one => one.pr)].find(one => `pr:${prKey(one)}` === state.selected)
   if (chosen) return { body: detail($, ctx, chosen), entries: [] }
   const open = (pr: DeskPr) => () => setDesk($, { selected: `pr:${prKey(pr)}`, confirm: null })
   const bySubject = new Map<string, DeskPr[]>()
@@ -82,7 +82,8 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
         ]
   const known = merged.some(one => one.arch !== undefined)
   const hidden = Math.max(0, merged.length - MERGED_SHOWN)
-  const all = [...groups, ...(merged.length === 0 ? [] : [{ title: known ? 'Merged · architecture' : 'Merged', color: COLOR.text, rows: merged.slice(0, MERGED_SHOWN) }])].filter(one => one.rows.length > 0)
+  const mentionGroup = { title: 'Mentions this project', color: COLOR.dim, rows: ctx.model.mentions.map(pr => ({ pr, arch: undefined as ArchState | undefined })) }
+  const all = [...groups, mentionGroup, ...(merged.length === 0 ? [] : [{ title: known ? 'Merged · architecture' : 'Merged', color: COLOR.text, rows: merged.slice(0, MERGED_SHOWN) }])].filter(one => one.rows.length > 0)
   const failures = ctx.project.repos.flatMap(repo => (ctx.data.repos[repo.slug]?.error ? [ctx.data.repos[repo.slug]!.error!] : []))
   const errors = failures.map(one => <Text color={COLOR.dim}>{one}</Text>)
   if (all.length === 0) return { body: failures.length > 0 ? <Box flexDirection="column">{errors}</Box> : <Text dimColor>No watched PRs.</Text>, entries: [] }

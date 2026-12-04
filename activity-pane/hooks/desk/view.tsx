@@ -94,7 +94,7 @@ function columnFooter($: EngineInterface, ctx: DeskContext) {
 function tabBar($: EngineInterface, ctx: DeskContext) {
   const { ui, state, model } = ctx
   const { Box, Button, Text } = ui
-  const counts = { issues: model.issueCount, prs: model.watched.length, agents: model.agents.length + ctx.unlinked.length }
+  const counts = { issues: model.issueCount, prs: model.watched.length + model.mentions.length, agents: model.agents.length + ctx.unlinked.length }
   const names = { issues: 'Issues', prs: 'PRs', agents: 'Agents' }
 
   return (
