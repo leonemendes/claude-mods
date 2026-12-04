@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { age, copyAttach, hover, pressStop } from '../sessions'
 
-import { openLinked, showLogs } from './agents-view'
+import { openLinked, replyBox, showLogs, toggleReply } from './agents-view'
 import { card, cursorId, group } from './card'
 import type { Card, Entry, KeyDef, Tab } from './card'
 import { mentions } from './classify'
@@ -11,7 +11,7 @@ import { COLOR } from './ui'
 import type { DeskContext, Seg } from './ui'
 import type { LinkedAgent } from './types'
 
-const LOG_LINES = 6
+const LOG_LINES = 14
 const TRAIL = 8
 
 const folder = (path: string | undefined): string => (path ?? '').split('/').filter(Boolean).at(-1) ?? ''
@@ -73,7 +73,7 @@ export function agentsTab($: EngineInterface, ctx: DeskContext): Tab {
       ? []
       : [
           { id: 'attach', hotkey: 't', label: 'attach', onPress: () => copyAttach($, agent.id, ctx.e.surface) },
-          { id: 'logs', hotkey: 'l', label: 'last output', onPress: () => showLogs($, ctx, agent) },
+          { id: 'logs', hotkey: 'l', label: 'chat peek', onPress: () => showLogs($, ctx, agent) },
           { id: 'stop', hotkey: 'x', label: ctx.pendingStop === agent.id ? 'stop?' : 'stop', onPress: () => pressStop($, agent) },
         ]
 
@@ -87,9 +87,11 @@ export function agentsTab($: EngineInterface, ctx: DeskContext): Tab {
               ...agentCard($, ctx, row),
               actions: [
                 { id: 'attach', label: 'attach', color: COLOR.amber, onPress: () => copyAttach($, row.id, ctx.e.surface) },
-                { id: 'logs', label: 'last output', onPress: () => showLogs($, ctx, row) },
+                { id: 'logs', label: 'chat peek', onPress: () => showLogs($, ctx, row) },
+                { id: 'reply', label: 'write to agent', onPress: () => toggleReply($, ctx, row) },
                 { id: 'stop', label: ctx.pendingStop === row.id ? 'stop? click again' : 'stop', color: COLOR.red, onPress: () => pressStop($, row) },
               ],
+              below: replyBox($, ctx, row),
             }
 
             return card(ctx, built, built.id === current, () => (built.id === current ? openLinked($, row, ctx) : setDesk($, { cursor: built.id })))

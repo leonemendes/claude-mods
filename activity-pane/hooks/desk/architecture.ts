@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { pathExists } from './agents'
 import { expandHome, homeDir } from './config'
-import type { ArchState, DeskPr, DeskRepo } from './types'
+import type { ArchState, DeskPr, DeskRepo, NoteKind } from './types'
 
 const GIT_TIMEOUT_MS = 20_000
 const CHECK_TIMEOUT_MS = 60_000
@@ -113,3 +113,6 @@ export const reviewName = (pr: DeskPr): string => `review · ${pr.repo.split('/'
 export const reviewArgv = (launch: string[], pr: DeskPr): string[] => launchArgv(launch, reviewName(pr), `/code-review https://github.com/${pr.repo}/pull/${pr.number}`)
 
 export const approveArgs = (pr: DeskPr): string[] => ['pr', 'review', String(pr.number), '-R', pr.repo, '--approve']
+export const mergeArgs = (pr: DeskPr): string[] => ['pr', 'merge', String(pr.number), '-R', pr.repo, '--squash']
+export const noteArgs = (kind: NoteKind, pr: DeskPr, text: string): string[] =>
+  kind === 'request' ? ['pr', 'review', String(pr.number), '-R', pr.repo, '--request-changes', '--body', text] : ['pr', 'comment', String(pr.number), '-R', pr.repo, '--body', text]

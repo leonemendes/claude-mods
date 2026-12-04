@@ -7,11 +7,12 @@ import { showLogs } from './agents-view'
 import { linkPr } from './classify'
 import { reviewName } from './architecture'
 import { prGraphiteUrl, prUrl } from './github'
-import { pressApprove, reviewPr } from './pr-actions'
+import { pressApprove, pressMerge, reviewPr, sendNote } from './pr-actions'
+import { setDesk } from './state'
 import { CHECK, COLOR, clip } from './ui'
 import type { DeskContext } from './ui'
 import type { Action } from './card'
-import type { ArchState, DeskPr } from './types'
+import type { ArchState, DeskPr, NoteKind } from './types'
 
 const MERGED_MAX = 8
 
@@ -62,6 +63,39 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
         <Button key="open-pr" plain hotkey="o" hover={hover('open-pr')} label="GitHub" onPress={() => openUrl($, prUrl(pr))} />
         <Button key="open-graphite" plain hotkey="g" hover={hover('open-graphite')} label="Graphite" onPress={() => openUrl($, prGraphiteUrl(pr))} />
       </Box>
+    </Box>
+  )
+}
+
+export function prSide($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action[] {
+  const key = prKey(pr)
+  const isMerging = ctx.state.confirm === `merge:${key}`
+  const open = (kind: NoteKind) => () => setDesk($, { note: ctx.state.note?.key === key && ctx.state.note.kind === kind ? null : { key, kind, text: '' } })
+
+  return [
+    { id: 'request', label: 'request changes', color: COLOR.amber, onPress: open('request') },
+    { id: 'comment', label: 'comment', color: COLOR.blue, onPress: open('comment') },
+    { id: 'merge', label: isMerging ? 'merge? again' : 'merge', color: isMerging ? 'warning' : COLOR.purple, onPress: () => pressMerge($, pr) },
+  ]
+}
+
+export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
+  const { Box, Input, Text } = ctx.ui
+  const note = ctx.state.note
+  if (note === null || note.key !== prKey(pr)) return undefined
+  const label = note.kind === 'request' ? 'Request changes · posted as your review' : 'Comment · posted as you'
+
+  return (
+    <Box flexDirection="column" marginTop={1}>
+      <Text color={COLOR.dim} backgroundColor={COLOR.card}>{label}</Text>
+      <Input
+        key="pr-note"
+        rows={3}
+        value={note.text}
+        submitLabel={note.kind === 'request' ? 'request changes' : 'comment'}
+        onInput={value => setDesk($, { note: { ...note, text: value } })}
+        onSubmit={value => sendNote($, note.kind, pr, value)}
+      />
     </Box>
   )
 }

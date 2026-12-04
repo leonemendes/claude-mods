@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { CONFIG, CONFIG_PATH, fakes, ghArgs, ghFake, hasText, keys, mountLoaded, prJson } from './desk-fakes'
+import { CONFIG, CONFIG_PATH, fakes, ghArgs, ghFake, hasText, keys, mountLoaded, prJson, wait } from './desk-fakes'
 
 const REPO = '/home/u/code/app'
 const FOLDER = '/home/u/.h-architecture/app'
@@ -87,6 +87,29 @@ test('a running review started from home shows on the Agents tab, and its PR car
   expect(f.copied).toContain('claude attach eeeeeeee')
   await ui.press({ key: 'tab:agents' })
   expect(await keys(ui)).toContain('agent:eeeeeeee')
+  await ui.unmount()
+})
+
+test('the PR card stacks request changes, comment and merge; notes post as typed and merge needs two presses', async ($, on) => {
+  const f = prFakes(on)
+  const base = f.run
+  f.run = argv => (['review', 'comment', 'merge'].includes(ghArgs(argv)?.[1] ?? '') ? { exitCode: 0, stdout: '' } : base(argv))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  const card = (await keys(ui)).find(one => one.endsWith(':request'))!.replace(/:request$/, '')
+  expect(await keys(ui)).toEqual(expect.arrayContaining([`${card}:comment`, `${card}:merge`]))
+  await ui.press({ key: `${card}:request` })
+  expect(await hasText(ui, /Request changes · posted as your review/)).toBe(true)
+  await ui.input({ key: 'pr-note', text: 'Please split the workflow.', kind: 'submit' })
+  await wait(20)
+  const posted = f.ran.map(one => ghArgs(one.argv))
+  expect(posted).toContainEqual(['pr', 'review', '12', '-R', 'acme/app', '--request-changes', '--body', 'Please split the workflow.'])
+  expect(await hasText(ui, /posted as your review/)).toBe(false)
+  const merge = ['pr', 'merge', '12', '-R', 'acme/app', '--squash']
+  await ui.press({ key: `${card}:merge` })
+  expect(f.ran.map(one => ghArgs(one.argv))).not.toContainEqual(merge)
+  await ui.press({ key: `${card}:merge` })
+  expect(f.ran.map(one => ghArgs(one.argv))).toContainEqual(merge)
   await ui.unmount()
 })
 

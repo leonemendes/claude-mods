@@ -10,6 +10,8 @@ import type { DeskData, DeskIssue, DeskRepo, LinkedAgent } from './types'
 const AGENT_ID = /^[0-9a-f]{8}$/
 const RUN_TIMEOUT_MS = 60_000
 const LOG_LINES = 24
+const PEEK_STEPS = 6
+const PEEK_TEXT = 12
 
 export function linkAgents(agents: Agent[], issueKeys: string[]): LinkedAgent[] {
   return agents.map(agent => {
@@ -68,13 +70,31 @@ export async function currentAgents($: EngineInterface, data: DeskData, isDetail
   return isDetailed ? Promise.all(linked.map(one => withState($, one))) : linked
 }
 
+type Step = { at?: string; state?: string; detail?: string; text?: string }
+
+const clock = (at: string | undefined): string => (at === undefined ? '' : new Date(at).toTimeString().slice(0, 5))
+
+export function peek(timeline: string): string {
+  const steps = timeline
+    .split('\n')
+    .filter(Boolean)
+    .flatMap(line => {
+      try {
+        return [JSON.parse(line) as Step]
+      } catch {
+        return []
+      }
+    })
+  if (steps.length === 0) return ''
+  const lines = steps.slice(-PEEK_STEPS).map(one => `${clock(one.at)} ${one.state ?? ''} · ${one.detail ?? ''}`.trim())
+  const said = [...steps].reverse().find(one => (one.text ?? '').trim() !== '')?.text ?? ''
+  const tail = said.trim().split('\n').slice(-PEEK_TEXT)
+
+  return [...lines, ...(tail.length > 0 && tail[0] !== '' ? ['', ...tail] : [])].slice(-LOG_LINES).join('\n')
+}
+
 export async function agentLogs($: EngineInterface, id: string): Promise<string> {
   if (!AGENT_ID.test(id)) return ''
-  try {
-    const ran = await $.process.run(['/bin/zsh', '-lc', 'claude logs "$1"', 'zsh', id], { timeoutMs: RUN_TIMEOUT_MS })
 
-    return ran.exitCode === 0 ? ran.stdout.split('\n').slice(-LOG_LINES).join('\n') : (ran.stderr || ran.stdout).trim()
-  } catch (error) {
-    return String(error)
-  }
+  return $.fs.read(`${$.plugin.root}/../../jobs/${id}/timeline.jsonl`).then(peek, () => '')
 }

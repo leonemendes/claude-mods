@@ -2,10 +2,10 @@ import type { EngineInterface } from 'claude-code'
 
 import { gh } from '../prs'
 
-import { approveArgs, initArgv, reviewArgv, syncArgv } from './architecture'
+import { approveArgs, initArgv, mergeArgs, noteArgs, reviewArgv, syncArgv } from './architecture'
 import { homeDir } from './config'
 import { readDesk, setDesk, withBusy } from './state'
-import type { DeskPr } from './types'
+import type { DeskPr, NoteKind } from './types'
 
 const RUN_TIMEOUT_MS = 60_000
 
@@ -32,6 +32,30 @@ export function pressApprove($: EngineInterface, pr: DeskPr) {
     }
     await setDesk($, { confirm: null })
     $.ui.toast((await gh($, approveArgs(pr))) === null ? `gh could not approve #${pr.number}` : `Approved #${pr.number}`)
+  })
+}
+
+export function pressMerge($: EngineInterface, pr: DeskPr) {
+  return withBusy($, 'merge', async () => {
+    const id = `merge:${pr.repo}#${pr.number}`
+    if ((await readDesk($)).confirm !== id) {
+      await setDesk($, { confirm: id })
+      return
+    }
+    await setDesk($, { confirm: null })
+    $.ui.toast((await gh($, mergeArgs(pr))) === null ? `gh could not merge #${pr.number}` : `Merged #${pr.number}`)
+  })
+}
+
+export function sendNote($: EngineInterface, kind: NoteKind, pr: DeskPr, text: string) {
+  return withBusy($, 'note', async () => {
+    if (text.trim() === '') {
+      $.ui.toast('Write something first')
+      return
+    }
+    const failed = (await gh($, noteArgs(kind, pr, text))) === null
+    $.ui.toast(failed ? `gh could not post on #${pr.number}` : kind === 'request' ? `Requested changes on #${pr.number}` : `Commented on #${pr.number}`)
+    if (!failed) await setDesk($, { note: null })
   })
 }
 

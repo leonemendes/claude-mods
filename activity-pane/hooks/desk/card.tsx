@@ -8,13 +8,14 @@ import type { DeskContext, Seg } from './ui'
 
 export type Entry = { id: string; open: () => unknown }
 export type Action = { id: string; label: string; color?: string; onPress: () => unknown }
-export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; hint?: string; actions?: Action[]; trail?: unknown; trailWidth?: number }
+export type Card = { id: string; lead: Seg[]; title: string; meta: Seg[]; lines: Seg[][]; hint?: string; actions?: Action[]; side?: Action[]; below?: unknown; trail?: unknown; trailWidth?: number }
 export type KeyDef = { id: string; hotkey: string; label: string; onPress: () => unknown }
 
 export type Tab = { body: unknown; entries: Entry[]; extra?: KeyDef[] }
 
 const META_WIDTH = 18
 const TITLE_MIN = 8
+const SIDE_WIDTH = 16
 
 export const cursorId = (entries: Entry[], cursor: string | null): string | undefined => (entries.find(one => one.id === cursor) ?? entries[0])?.id
 
@@ -72,6 +73,13 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
       </Box>
     )
   }
+  const side = one.side ?? []
+  const body = side.length > 0 ? inner - SIDE_WIDTH - 1 : inner
+  const actionButton = (action: Action) => (
+    <Button key={`${one.id}:${action.id}`} plain hover={hover(`${one.id}:${action.id}`, 'suggestion')} onPress={action.onPress}>
+      <Text backgroundColor={COLOR.card} color={action.color ?? COLOR.blue}>{action.label}</Text>
+    </Button>
+  )
 
   return (
     <Box flexDirection="column" width={ctx.width} borderStyle="round" borderColor={COLOR.cardBorder} backgroundColor={COLOR.card} paddingX={1}>
@@ -79,20 +87,26 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
         {button}
         {one.trail}
       </Box>
-      {one.lines.map(line => (
-        <Text backgroundColor={COLOR.card}>{clipSegs(line, inner).map(part => seg(ctx, part, COLOR.card))}</Text>
-      ))}
-      {one.actions !== undefined && one.actions.length > 0 ? (
-        <Box flexDirection="row" gap={2} flexWrap="wrap">
-          {one.actions.map(action => (
-            <Button key={`${one.id}:${action.id}`} plain hover={hover(`${one.id}:${action.id}`, 'suggestion')} onPress={action.onPress}>
-              <Text backgroundColor={COLOR.card} color={action.color ?? COLOR.blue}>{action.label}</Text>
-            </Button>
+      <Box flexDirection="row" gap={1}>
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          {one.lines.map(line => (
+            <Text backgroundColor={COLOR.card}>{clipSegs(line, body).map(part => seg(ctx, part, COLOR.card))}</Text>
           ))}
+          {one.actions !== undefined && one.actions.length > 0 ? (
+            <Box flexDirection="row" gap={2} flexWrap="wrap">
+              {one.actions.map(action => actionButton(action))}
+            </Box>
+          ) : (
+            one.hint !== undefined && <Text backgroundColor={COLOR.card} color={COLOR.dim}>{clip(one.hint, body)}</Text>
+          )}
         </Box>
-      ) : (
-        one.hint !== undefined && <Text backgroundColor={COLOR.card} color={COLOR.dim}>{clip(one.hint, inner)}</Text>
-      )}
+        {side.length > 0 && (
+          <Box flexDirection="column" width={SIDE_WIDTH} flexShrink={0} alignItems="flex-end">
+            {side.map(action => actionButton(action))}
+          </Box>
+        )}
+      </Box>
+      {one.below}
     </Box>
   )
 }

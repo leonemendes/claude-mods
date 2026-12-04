@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { actArgv, linkAgents } from '../hooks/desk/agents'
+import { actArgv, linkAgents, peek } from '../hooks/desk/agents'
 import { linkPr } from '../hooks/desk/classify'
 
 import { CONFIG, CONFIG_PATH, deskIssue, deskPr, fakes, ghFake, hasText, inputNode, issueJson, keys, linearFake, mountLoaded, wait } from './desk-fakes'
@@ -134,6 +134,37 @@ test('a waiting agent shows its question under the issue and on the Agents tab, 
   expect(f.ran.map(one => one.argv)).not.toContainEqual(stopArgv('aaaaaaaa'))
   await ui.press({ key: 'stop' })
   expect(f.ran.map(one => one.argv)).toContainEqual(stopArgv('aaaaaaaa'))
+  await ui.unmount()
+})
+
+test('the chat peek reads the timeline steps and the end of the last text, with no terminal codes', () => {
+  const timeline = [
+    { at: '2026-12-04T07:36:51.485Z', state: 'working', detail: 'Reading the PR', text: '' },
+    { at: '2026-12-04T07:37:45.907Z', state: 'done', detail: 'Found 2 issues', text: 'line one\nline two' },
+  ]
+    .map(one => JSON.stringify(one))
+    .join('\n')
+  const out = peek(`${timeline}\nnot json`).split('\n')
+  expect(out[0]).toMatch(/^\d\d:\d\d working · Reading the PR$/)
+  expect(out[1]).toMatch(/done · Found 2 issues$/)
+  expect(out.slice(2)).toEqual(['', 'line one', 'line two'])
+  expect(peek('')).toBe('')
+})
+
+test('write to agent sends the text through the main chat with the agent id, then closes the box', async ($, on) => {
+  const f = deskFakes(on)
+  const ui = await mountLoaded($, f)
+  await wait(40)
+  await ui.press({ key: 'tab:agents' })
+  await ui.press({ key: 'agent:aaaaaaaa:reply' })
+  expect(await hasText(ui, /Write to code · ACME-12 · sent through your chat/)).toBe(true)
+  await ui.input({ key: 'agent-reply', text: 'Keep the first library.', kind: 'submit' })
+  await wait(20)
+  expect(await hasText(ui, /sent through your chat/)).toBe(false)
+  expect(f.submitted).toHaveLength(1)
+  expect(f.submitted[0]!.text).toContain('id aaaaaaaa')
+  expect(f.submitted[0]!.text).toContain('SendMessage')
+  expect(f.submitted[0]!.text.endsWith('Keep the first library.')).toBe(true)
   await ui.unmount()
 })
 

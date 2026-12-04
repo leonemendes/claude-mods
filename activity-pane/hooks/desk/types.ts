@@ -39,6 +39,7 @@ export type DeskIssue = {
 export type IssueDetail = { description: string; comments: number }
 export type IssuesResult = { issues?: DeskIssue[]; error?: string }
 
+export type NoteKind = 'request' | 'comment'
 export type Group = 'needs' | 'progress' | 'todo' | 'backlog'
 export type ArchState = 'unsynced' | 'changed' | 'none' | 'model'
 
@@ -65,6 +66,8 @@ export type DeskUi = {
   cursor: string | null
   confirm: string | null
   draft: { key: string; text: string } | null
+  note: { key: string; kind: NoteKind; text: string } | null
+  reply: { id: string; text: string } | null
   repo: number
   isBacklogOpen: boolean
   isMergedOpen: boolean
