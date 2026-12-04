@@ -11,6 +11,8 @@ import { slashCommands } from './slash'
 import { keyLine } from './card'
 import type { KeyDef, Tab } from './card'
 import { CONFIG_FILE, layoutFor } from './config'
+import { knowledgeOf, knowledgeTab } from './knowledge-view'
+import { knowledgeCount } from './knowledge'
 import { managerTab, waitingCount } from './manager-view'
 import { settingsTab } from './settings'
 import { loadTodos, openCount, todosTab } from './todos'
@@ -29,7 +31,7 @@ import type { DeskData, DeskProject, DeskUi } from './types'
 
 const SIDE = 20
 const GUTTER = 2
-const TABS = ['issues', 'prs', 'agents', 'todos', 'manager'] as const
+const TABS = ['issues', 'prs', 'agents', 'todos', 'manager', 'knowledge'] as const
 const CHAT_TABS = [
   ['this-chat', 'Overview'],
   ['chat-compass', '◎ Compass'],
@@ -111,8 +113,8 @@ function columnFooter($: EngineInterface, ctx: DeskContext) {
 function tabBar($: EngineInterface, ctx: DeskContext) {
   const { ui, state, model } = ctx
   const { Box, Button, Text } = ui
-  const counts = { issues: model.issueCount, prs: model.watched.length + model.mentions.length, agents: model.agents.length + ctx.unlinked.length, todos: openCount(ctx.data.todos, ctx.project.name), manager: null }
-  const names = { issues: 'Issues', prs: 'PRs', agents: 'Agents', todos: 'Todos', manager: 'Manager' }
+  const counts = { issues: model.issueCount, prs: model.watched.length + model.mentions.length, agents: model.agents.length + ctx.unlinked.length, todos: openCount(ctx.data.todos, ctx.project.name), manager: null, knowledge: knowledgeCount(knowledgeOf(ctx)) }
+  const names = { issues: 'Issues', prs: 'PRs', agents: 'Agents', todos: 'Todos', manager: 'Manager', knowledge: 'Knowledge' }
   const waiting = waitingCount(ctx)
   const labels = TABS.map(id => `${counts[id] === null ? names[id] : `${names[id]} ${counts[id]}`}${id === 'prs' && model.review.length > 0 ? ' ●' : ''}${id === 'manager' && waiting > 0 ? ` ${waiting} ●` : ''}`)
   const isClassifyShown = labels.join('  ').length + `  Classify  by ${state.groupBy}`.length < ctx.width
@@ -184,6 +186,7 @@ function content($: EngineInterface, ctx: DeskContext, thisChat: ThisChat | null
   if (ctx.state.tab === 'prs') return prsTab($, ctx)
   if (ctx.state.tab === 'settings') return settingsTab($, ctx)
   if (ctx.state.tab === 'manager') return managerTab($, ctx)
+  if (ctx.state.tab === 'knowledge') return knowledgeTab($, ctx)
   if (ctx.state.tab === 'todos' || ctx.state.tab === 'all-todos') return todosTab($, ctx, ctx.state.tab === 'all-todos')
 
   return agentsTab($, ctx)

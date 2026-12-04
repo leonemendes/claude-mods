@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { DELTA_PROMPT, FULL_MS, isDue, managerRequest, packHash, parseSummary } from '../hooks/desk/manager'
+import { addNote, commentsOf, focusOf, knowledgeForModel, sectionOf, setComment, setFocus } from '../hooks/desk/knowledge'
 import { MANAGER_GAP_MS, MAX_DIFF, cleanDiff, packDelta } from '../hooks/desk/manager-pack'
 
 import { CONFIG_PATH, fakes, ghArgs, ghFake, hasText, issueJson, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
@@ -143,7 +144,7 @@ test('an item opened from the Manager offers Back to Manager, and Back returns t
   expect(JSON.stringify((await ui.find({ type: 'Button', key: 'back' } as never)) ?? null)).not.toContain('◂ Manager')
   await ui.unmount()
 })
-const pack = (prs: { ref: string; checks: string }[], todos: string[] = []) => ({ project: 'App', issues: [{ ref: 'issue:ACME-1', title: 't' }], prs, reviews: [], chats: [], todos })
+const pack = (prs: { ref: string; checks: string }[], todos: string[] = []) => ({ project: 'App', issues: [{ ref: 'issue:ACME-1', title: 't' }], prs, reviews: [], chats: [], todos, knowledge: '' })
 
 test('a delta holds only the changed items, the removed refs, and the todos when they changed', () => {
   const before = pack([{ ref: 'pr:a#1', checks: 'pass' }, { ref: 'pr:a#2', checks: 'pass' }, { ref: 'pr:a#3', checks: 'pass' }], ['x'])
@@ -243,5 +244,79 @@ test('with Manager reads diffs on, only my own PR sends its cleaned diff, and Se
   await ui.press({ key: 'tab:settings' })
   await ui.press({ key: 'manager-diffs' })
   expect(JSON.parse(f.files[CONFIG_PATH]!).managerDiffs).toBe(false)
+  await ui.unmount()
+})
+
+const KNOWLEDGE = '/home/u/.claude/issue-desk-knowledge/App.md'
+
+test('the knowledge file keeps sections, one comment per ref, and sends only live comments with secrets removed', () => {
+  let text = setFocus('', 'Desktop agent first. The phone app is not the focus.')
+  text = setComment(text, 'pr:acme/app#9', 'only finish the export')
+  text = setComment(text, 'pr:acme/app#9', 'only finish the export, no new formats')
+  text = setComment(text, 'issue:GONE-1', 'old')
+  text = addNote(text, 'api_key = abc123')
+  expect(focusOf(text)).toBe('Desktop agent first. The phone app is not the focus.')
+  expect([...commentsOf(text)]).toEqual([['pr:acme/app#9', 'only finish the export, no new formats'], ['issue:GONE-1', 'old']])
+  expect(sectionOf(text, 'Decisions')).toEqual([])
+  const sent = knowledgeForModel(text, new Set(['pr:acme/app#9']))
+  expect(sent).toContain('pr:acme/app#9')
+  expect(sent).not.toContain('GONE-1')
+  expect(sent).not.toContain('abc123')
+  expect(setComment(text, 'pr:acme/app#9', '  ')).not.toContain('pr:acme/app#9')
+})
+
+test('a focus note and a row comment go into the knowledge file and start a run that carries them', async ($, on) => {
+  const { f, calls } = managerFakes(on)
+  const ui = await mountLoaded($, f)
+  await wait(60)
+  await ui.press({ key: 'tab:manager' })
+  await ui.press({ key: 'mgr-focus' })
+  await ui.input({ key: 'mgr-note', text: 'The phone app is not the focus.', kind: 'submit' })
+  await wait(60)
+  expect(sectionOf(f.files[KNOWLEDGE]!, 'Focus')).toEqual(['The phone app is not the focus.'])
+  expect(calls).toHaveLength(2)
+  expect(JSON.parse(calls[1].prompt).knowledge).toContain('The phone app is not the focus.')
+  expect(await hasText(ui, /The phone app is not the focus\./)).toBe(true)
+  await ui.press({ key: 'mgr-comment' })
+  await ui.input({ key: 'mgr-note', text: 'Leave this one for Kim.', kind: 'submit' })
+  await wait(60)
+  expect([...commentsOf(f.files[KNOWLEDGE]!)]).toEqual([['pr:acme/app#9', 'Leave this one for Kim.']])
+  expect(await hasText(ui, /✎ Leave this one for Kim\./)).toBe(true)
+  await ui.unmount()
+})
+
+test('a suggested fact is added to Notes only on ✓, and ✕ dismisses it without touching the file', async ($, on) => {
+  const { f } = managerFakes(on, {}, JSON.stringify({ ...SUMMARY, learned: ['PDF export uses weasyprint', 'Releases ship on Thursday'] }))
+  const ui = await mountLoaded($, f)
+  await wait(60)
+  await ui.press({ key: 'tab:manager' })
+  expect(await hasText(ui, /ADD TO KNOWLEDGE\?/)).toBe(true)
+  await ui.press({ key: 'mgr-forget:1' })
+  expect(f.files[KNOWLEDGE]).toBeUndefined()
+  await ui.press({ key: 'mgr-learn:0' })
+  expect(sectionOf(f.files[KNOWLEDGE]!, 'Notes')).toEqual(['- PDF export uses weasyprint'])
+  expect(await hasText(ui, /ADD TO KNOWLEDGE\?/)).toBe(false)
+  await ui.unmount()
+})
+
+test('the Knowledge tab shows each project file by section, + add writes a line under that section, and the next Manager run reads it', async ($, on) => {
+  const { f, calls } = managerFakes(on)
+  f.files[KNOWLEDGE] = setComment(setFocus('', 'Desktop agent first.'), 'pr:acme/app#9', 'only finish the export')
+  const ui = await mountLoaded($, f)
+  await wait(60)
+  expect(await hasText(ui, /Knowledge 2/)).toBe(true)
+  await ui.press({ key: 'tab:knowledge' })
+  expect(await hasText(ui, /KNOWLEDGE · App/)).toBe(true)
+  expect(await hasText(ui, /NOT DOING · 0/)).toBe(true)
+  expect(await hasText(ui, /Desktop agent first\./)).toBe(true)
+  expect(await hasText(ui, /✎ only finish the export/)).toBe(true)
+  await ui.press({ key: 'mgr-kb:Not doing' })
+  await ui.input({ key: 'mgr-note', text: 'The phone app', kind: 'submit' })
+  await wait(60)
+  expect(sectionOf(f.files[KNOWLEDGE]!, 'Not doing')).toEqual(['- The phone app'])
+  expect(await hasText(ui, /NOT DOING · 1/)).toBe(true)
+  expect(JSON.parse(calls.at(-1).prompt).knowledge).toContain('The phone app')
+  await ui.press({ key: 'tab:manager' })
+  expect(await hasText(ui, /OBJECTIVE/)).toBe(true)
   await ui.unmount()
 })
