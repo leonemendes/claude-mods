@@ -127,12 +127,12 @@ async function runSlash($: EngineInterface, command: string, args: string, pick:
   }
 }
 
-async function stopSession($: EngineInterface, id: string): Promise<void> {
+export async function stopSession($: EngineInterface, id: string, done?: string): Promise<void> {
   if (!ID.test(id)) return
   try {
     const ran = await $.process.run(['/bin/zsh', '-lc', 'claude stop "$1"', 'zsh', id], { timeoutMs: 60_000 })
     const said = (ran.stdout || ran.stderr).trim().split('\n')[0] ?? ''
-    $.ui.toast(ran.exitCode === 0 ? said || `Stopped ${id}` : `claude stop ${id}: ${said || `exit ${ran.exitCode}`}`)
+    $.ui.toast(ran.exitCode === 0 ? done ?? (said || `Stopped ${id}`) : `claude stop ${id}: ${said || `exit ${ran.exitCode}`}`)
   } catch (error) {
     $.ui.toast(`claude stop ${id}: ${String(error)}`)
   }

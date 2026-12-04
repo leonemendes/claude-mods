@@ -2,9 +2,10 @@ import { ownerOf } from '../hooks/prs'
 import { expect, test } from 'claude-code/testing'
 
 import { actPrompt } from '../hooks/desk/agents'
+import { IDLE_MS, toClose } from '../hooks/desk/auto-close'
 import { applyEdits, parseDraft, toMarkdown, withNote } from '../hooks/desk/review-draft'
 
-import { CONFIG, CONFIG_PATH, deskIssue, fakes, ghArgs, ghFake, hasText, issueJson, keys, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
+import { CONFIG, CONFIG_PATH, deskIssue, deskPr, fakes, ghArgs, ghFake, hasText, issueJson, keys, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
 
 const REPO = '/home/u/code/app'
 const FOLDER = '/home/u/.h-architecture/app'
@@ -234,4 +235,30 @@ test('an edited review markdown keeps the comment and the inline comments whose 
   expect(edited.body).toBe('New body')
   expect(edited.comments.map(one => [one.path, one.fields.body])).toEqual([['a.ts', 'ONE']])
   expect(edited.isEdited).toBe(true)
+})
+
+test('review and issue chats close when their PR merges or after 3 idle days without an open question, and working or unlinked chats stay open', () => {
+  const now = Date.now()
+  const chat = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, sessionId: id, name, state: 'blocked', startedAt: now, activeAt: now, issue: null, needs: null, detail: null, tokens: null, ...extra })
+  const merged = [deskPr({ number: 12 })]
+  const open = [deskPr({ number: 20, headRefName: 'sam/acme-30-fix' })]
+  const issues = [deskIssue(), deskIssue({ key: 'ACME-30', branch: 'sam/acme-30-fix' })]
+  const agents = [
+    chat('a', 'review · app#12'),
+    chat('b', 'review · app#12', { state: 'working' }),
+    chat('c', 'fix login', { issue: 'ACME-12' }),
+    chat('d', 'fix login', { issue: 'ACME-12', needs: 'Which branch?' }),
+    chat('e', 'stack', { issue: 'ACME-30' }),
+    chat('i', 'stack', { issue: 'ACME-30', needs: 'Merge it?', activeAt: now - IDLE_MS - 1 }),
+    chat('f', 'stack', { issue: 'ACME-30', activeAt: now - IDLE_MS - 1 }),
+    chat('g', 'general', { activeAt: now - IDLE_MS - 1 }),
+    chat('h', 'review · app#20', { activeAt: now - IDLE_MS + 60_000 }),
+  ]
+
+  expect(toClose(agents, open, merged, issues, now).map(one => [one.agent.id, one.why])).toEqual([
+    ['a', '#12 merged'],
+    ['c', 'ACME-12 PR merged'],
+    ['d', 'ACME-12 PR merged'],
+    ['f', 'idle for 3 days'],
+  ])
 })
