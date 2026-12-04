@@ -1,8 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { MANAGER_GAP_MS, isDue, packHash, parseSummary } from '../hooks/desk/manager'
+import { DELTA_PROMPT, FULL_MS, isDue, managerRequest, packHash, parseSummary } from '../hooks/desk/manager'
+import { MANAGER_GAP_MS, packDelta } from '../hooks/desk/manager-pack'
 
-import { CONFIG_PATH, fakes, ghFake, hasText, issueJson, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
+import { CONFIG_PATH, fakes, ghArgs, ghFake, hasText, issueJson, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
 
 const SUMMARY = {
   objective: 'Ship the sample export',
@@ -140,5 +141,77 @@ test('an item opened from the Manager offers Back to Manager, and Back returns t
   await ui.press({ key: 'mgr:pr:acme/app#9' })
   await ui.press({ key: 'project:App' })
   expect(JSON.stringify((await ui.find({ type: 'Button', key: 'back' } as never)) ?? null)).not.toContain('◂ Manager')
+  await ui.unmount()
+})
+const pack = (prs: { ref: string; checks: string }[], todos: string[] = []) => ({ project: 'App', issues: [{ ref: 'issue:ACME-1', title: 't' }], prs, reviews: [], chats: [], todos })
+
+test('a delta holds only the changed items, the removed refs, and the todos when they changed', () => {
+  const before = pack([{ ref: 'pr:a#1', checks: 'pass' }, { ref: 'pr:a#2', checks: 'pass' }, { ref: 'pr:a#3', checks: 'pass' }], ['x'])
+  const after = pack([{ ref: 'pr:a#1', checks: 'pass' }, { ref: 'pr:a#2', checks: 'fail' }], ['x'])
+  expect(packDelta(before, after)).toEqual({ changed: { prs: [{ ref: 'pr:a#2', checks: 'fail' }] }, removed: ['pr:a#3'] })
+  expect(packDelta(before, { ...before, todos: ['y'] }).todos).toEqual(['y'])
+})
+
+test('the request is full without a summary, on refresh, or after 24 hours, and a delta otherwise', () => {
+  const before = pack([{ ref: 'pr:a#1', checks: 'pass' }, { ref: 'pr:a#2', checks: 'pass' }])
+  const after = pack([{ ref: 'pr:a#1', checks: 'pass' }, { ref: 'pr:a#2', checks: 'fail' }])
+  const entry = { hash: 'h', at: 0, summary: SUMMARY, error: null, pack: before, fullAt: 0 }
+  expect(managerRequest(after, undefined, 0, false).isFull).toBe(true)
+  expect(managerRequest(after, entry, 0, true).isFull).toBe(true)
+  expect(managerRequest(after, entry, FULL_MS, false).isFull).toBe(true)
+  const delta = managerRequest(after, entry, FULL_MS - 1, false)
+  expect(delta.isFull).toBe(false)
+  expect(delta.system).toBe(DELTA_PROMPT)
+  expect(delta.prompt).toContain('pr:a#2')
+  expect(delta.prompt).not.toContain('"ref":"pr:a#1"')
+  expect(delta.prompt).toContain('Ship the sample export')
+})
+
+test('the pack holds file paths and counts for my PRs, a posted review, its finding counts and open todos', async ($, on) => {
+  const { f, calls } = managerFakes(on)
+  const base = f.run
+  const started = Date.now() - 60_000
+  const agents = JSON.stringify([{ id: 'eeeeeeee', sessionId: '11111111-2222-3333-4444-555555555555', name: 'review · app#9', state: 'done', startedAt: started, cwd: '/repo' }])
+  const report = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'ReportFindings', input: { findings: [{ severity: 'important', short_summary: 'a' }, { severity: 'important', short_summary: 'b' }, { severity: 'nit', short_summary: 'c' }] } }] } }
+  f.files['/home/u/.claude/issue-desk-todos.json'] = JSON.stringify({ todos: [{ id: 't1', text: 'Write the release note', project: 'App', isDone: false, at: 0 }] })
+  f.run = argv => {
+    const args = ghArgs(argv) ?? []
+    if (argv.join(' ') === '/bin/zsh -lc claude agents --json') return { exitCode: 0, stdout: agents }
+    if (String(argv[2] ?? '').startsWith('tail -n')) return { exitCode: 0, stdout: JSON.stringify(report) }
+    if (args[0] === 'pr' && args[1] === 'list' && args.includes('open') && !args.includes('--search')) return { exitCode: 0, stdout: JSON.stringify([prJson(9, { headRefOid: 'abc', author: { login: 'sam' } })]) }
+    if (args[0] === 'pr' && args[1] === 'view' && args.includes('files')) return { exitCode: 0, stdout: JSON.stringify({ files: [{ path: 'src/export.ts', additions: 12, deletions: 3 }] }) }
+    if (args[0] === 'pr' && args[1] === 'view' && args.includes('reviews')) return { exitCode: 0, stdout: JSON.stringify({ reviews: [{ author: { login: 'sam' }, submittedAt: new Date(started + 1000).toISOString() }] }) }
+    return base(argv)
+  }
+  const ui = await mountLoaded($, f)
+  await wait(80)
+  const sent = JSON.parse(calls[0].prompt)
+  expect(sent.prs.find((one: any) => one.ref === 'pr:acme/app#9').files).toEqual([{ path: 'src/export.ts', added: 12, removed: 3 }])
+  expect(sent.reviews[0]).toMatchObject({ pr: 'pr:acme/app#9', important: 2, nit: 1, posted: true })
+  expect(sent.todos).toEqual(['Write the release note'])
+  expect(JSON.stringify(sent)).not.toContain('short_summary')
+  await ui.unmount()
+})
+
+test('with 10 work chats the pack stays under 8 KB, carries each agent status line, and holds no transcript', async ($, on) => {
+  const { f, calls } = managerFakes(on)
+  const base = f.run
+  const ids = Array.from({ length: 10 }, (_, i) => `${String(i).repeat(8)}-2222-3333-4444-555555555555`)
+  const agents = JSON.stringify(ids.map((sessionId, i) => ({ id: `a${i}`, sessionId, name: `code · ACME-${i}`, state: 'working', startedAt: 0, cwd: '/repo' })))
+  const long = 'x'.repeat(400)
+  for (const sessionId of ids) f.files[`/home/u/.claude/issue-desk-manager/chats/${sessionId}.json`] = JSON.stringify({ sessionId, name: 'n', at: 0, goal: long, done: long, now: long, waiting: long })
+  f.run = argv => {
+    if (argv.join(' ') === '/bin/zsh -lc claude agents --json') return { exitCode: 0, stdout: agents }
+    if (String(argv[2] ?? '').startsWith('tail -n')) return { exitCode: 0, stdout: JSON.stringify({ type: 'user', message: { content: 'TRANSCRIPT LINE' } }) }
+    return base(argv)
+  }
+  const ui = await mountLoaded($, f)
+  await wait(80)
+  const sent = JSON.parse(calls[0].prompt)
+  expect(sent.chats).toHaveLength(10)
+  expect(sent.chats[0].goal).toHaveLength(120)
+  expect('last' in sent.chats[0]).toBe(true)
+  expect(calls[0].prompt.length).toBeLessThan(8_000)
+  expect(calls[0].prompt).not.toContain('TRANSCRIPT LINE')
   await ui.unmount()
 })

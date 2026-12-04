@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Agent } from '../../types'
 
 import { expandHome, homeDir, loadConfig } from './config'
-import { CHATS_DIR, MANAGER_GAP_MS, isWorkChat, readChatReport } from './manager'
+import { CHATS_DIR, MANAGER_GAP_MS, isWorkChat, readChatReport } from './manager-pack'
 import type { ChatReport } from './types'
 
 export const CHAT_PROMPT = `For the project manager, not for the user: say where this chat stands. You have no tools; answer at once, without thinking it over.
