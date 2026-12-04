@@ -24,6 +24,12 @@ const SIDE = 20
 const GUTTER = 2
 const TABS = ['issues', 'prs', 'agents'] as const
 
+const isRepoAgent = (name: string, slug: string): boolean => {
+  const short = slug.split('/')[1] ?? slug
+
+  return name.includes(`· ${short}#`) || name.includes(`· ${short} `)
+}
+
 function projectsColumn($: EngineInterface, ctx: { ui: Ui; data: DeskData; state: DeskUi }, projects: DeskProject[], models: Record<string, ProjectModel>, active: string | null, width: number) {
   const { Box, Button, Text } = ctx.ui
 
@@ -171,7 +177,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
       project: current,
       model: models[current.name]!,
       agents,
-      unlinked: agents.filter(one => one.issue === null && current.repos.some(repo => (one.cwd ?? '').startsWith(repo.path))),
+      unlinked: agents.filter(one => one.issue === null && current.repos.some(repo => (one.cwd ?? '').startsWith(repo.path) || isRepoAgent(one.name, repo.slug))),
       launch: data.config.config.launch,
       pendingStop: await readPendingStop($),
       isRepoFound,

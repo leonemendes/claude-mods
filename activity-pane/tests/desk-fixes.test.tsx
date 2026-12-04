@@ -121,6 +121,23 @@ test('Classify sends issues and only the PRs that are mine or ask for my review'
   await ui.unmount()
 })
 
+test('a later Classify run sends only new items and the saved area names, so new items reuse them', async ($, on) => {
+  const f = base(on, [prJson(12)])
+  const original = f.run
+  f.run = (argv, cwd) => (argv.includes('haiku') ? { exitCode: 0, stdout: '{"ACME-12":"Billing"}' } : original(argv, cwd))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'classify' })
+  await wait(20)
+  await ui.press({ key: 'classify' })
+  await wait(20)
+  const runs = f.ran.filter(one => one.argv.includes('haiku'))
+  expect(runs[0]!.stdin!.startsWith('Existing areas')).toBe(false)
+  expect(runs[1]!.stdin!.split('\n')[0]).toBe('Existing areas: Billing')
+  expect(runs[1]!.stdin).not.toContain('ACME-12')
+  expect(runs[1]!.stdin).toContain('pr:acme/app#12')
+  await ui.unmount()
+})
+
 test('a session that is not interactive does not refresh the desk at start', async ($, on) => {
   const f = base(on)
   await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })

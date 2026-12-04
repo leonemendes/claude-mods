@@ -93,5 +93,4 @@ export async function listMentionPrs($: EngineInterface, slug: string, logins: s
 }
 
 export const prUrl =(pr: DeskPr): string => `https://github.com/${pr.repo}/pull/${pr.number}`
-export const prFilesUrl = (pr: DeskPr): string => `${prUrl(pr)}/files`
 export const prGraphiteUrl = (pr: DeskPr): string => `https://app.graphite.com/github/pr/${pr.repo}/${pr.number}`

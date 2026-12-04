@@ -73,6 +73,23 @@ test('the merged list shows three, and a press on the more line unfolds the rest
   await ui.unmount()
 })
 
+test('a running review started from home shows on the Agents tab, and its PR card offers attach and output', async ($, on) => {
+  const f = prFakes(on)
+  const base = f.run
+  const agents = JSON.stringify([{ id: 'eeeeeeee', sessionId: 'rr', name: 'review · app#12', state: 'working', startedAt: Date.now() - 30_000, cwd: '/home/u' }])
+  f.run = argv => (argv.join(' ') === '/bin/zsh -lc claude agents --json' ? { exitCode: 0, stdout: agents } : base(argv))
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  const all = await keys(ui)
+  expect(all.some(one => one.endsWith(':review-attach'))).toBe(true)
+  expect(all.some(one => one.endsWith(':review'))).toBe(false)
+  await ui.press({ key: all.find(one => one.endsWith(':review-attach'))! })
+  expect(f.copied).toContain('claude attach eeeeeeee')
+  await ui.press({ key: 'tab:agents' })
+  expect(await keys(ui)).toContain('agent:eeeeeeee')
+  await ui.unmount()
+})
+
 test('the cursor PR card has clickable review, approve and link buttons', async ($, on) => {
   const f = prFakes(on)
   const ui = await mountLoaded($, f)
@@ -124,7 +141,6 @@ test('approve needs a second press, review runs the code-review command, and lin
   for (const [key, url] of [
     ['open-pr', 'https://github.com/acme/app/pull/12'],
     ['open-graphite', 'https://app.graphite.com/github/pr/acme/app/12'],
-    ['open-files', 'https://github.com/acme/app/pull/12/files'],
   ] as const) {
     await ui.press({ key })
     expect(f.ran.filter(one => one.argv[0] === 'open').at(-1)!.argv).toEqual(['open', url])

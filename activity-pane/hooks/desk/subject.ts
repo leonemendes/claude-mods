@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { homeDir } from './config'
 
 export const CLASSIFY_PROMPT =
-  'Group these work items by subject. Use 3 to 8 short subject names (1 to 3 words), shared across issues and PRs. Answer with only a JSON object mapping each id to its subject.'
+  'Group these work items into broad areas of the product or codebase, such as Auth, Billing, Desktop app or Data pipeline. Use 3 to 6 areas of 1 or 2 words, and pick the general area over a specific feature. If the first line lists existing areas, reuse those names whenever an item fits. Answer with only a JSON object mapping each id to its area.'
 
 const STORE_KEY = 'desk-subjects'
 const TIMEOUT_MS = 120_000
@@ -40,10 +40,16 @@ export async function storedSubjects($: EngineInterface): Promise<Record<string,
   return saved !== null && typeof saved === 'object' ? (saved as Record<string, string>) : {}
 }
 
+const existing = (stored: Record<string, string>, isForced: boolean): string[] => {
+  const areas = [...new Set(Object.values(stored))]
+
+  return isForced || areas.length === 0 ? [] : [`Existing areas: ${areas.join(', ')}`]
+}
+
 export async function classifyItems($: EngineInterface, items: Item[], stored: Record<string, string>, isForced: boolean): Promise<Record<string, string>> {
   const todo = isForced ? items : items.filter(one => stored[one.id] === undefined)
   if (todo.length === 0) return stored
-  const ran = await $.process.run(classifyArgv(), { cwd: await homeDir($), stdin: todo.map(line).join('\n'), timeoutMs: TIMEOUT_MS })
+  const ran = await $.process.run(classifyArgv(), { cwd: await homeDir($), stdin: [...existing(stored, isForced), ...todo.map(line)].join('\n'), timeoutMs: TIMEOUT_MS })
   const found = parseSubjects(ran.stdout)
   if (ran.exitCode !== 0 || Object.keys(found).length === 0) {
     throw new Error((ran.stderr || ran.stdout).trim().split('\n')[0] || `exit ${ran.exitCode}`)

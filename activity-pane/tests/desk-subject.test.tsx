@@ -57,7 +57,7 @@ test('a second Classify sends only the items without a stored subject', async ($
   await ui.press({ key: 'classify' })
   await ui.press({ key: 'classify' })
   expect(classified(f)).toHaveLength(2)
-  expect(classified(f)[1]!.stdin).toBe('ACME-13\t[Billing] Sample two\tBug')
+  expect(classified(f)[1]!.stdin).toBe('Existing areas: Billing\nACME-13\t[Billing] Sample two\tBug')
   await ui.unmount()
 })
 

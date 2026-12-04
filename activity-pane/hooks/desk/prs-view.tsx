@@ -1,12 +1,12 @@
 import type { EngineInterface } from 'claude-code'
 
 import { openUrl } from '../prs'
-import { hover } from '../sessions'
+import { copyAttach, hover } from '../sessions'
 
 import { showLogs } from './agents-view'
 import { linkPr } from './classify'
 import { reviewName } from './architecture'
-import { prFilesUrl, prGraphiteUrl, prUrl } from './github'
+import { prGraphiteUrl, prUrl } from './github'
 import { pressApprove, reviewPr } from './pr-actions'
 import { CHECK, COLOR, clip } from './ui'
 import type { DeskContext } from './ui'
@@ -61,7 +61,6 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
       <Box flexDirection="row" gap={2} marginTop={1}>
         <Button key="open-pr" plain hotkey="o" hover={hover('open-pr')} label="GitHub" onPress={() => openUrl($, prUrl(pr))} />
         <Button key="open-graphite" plain hotkey="g" hover={hover('open-graphite')} label="Graphite" onPress={() => openUrl($, prGraphiteUrl(pr))} />
-        <Button key="open-files" plain hotkey="c" hover={hover('open-files')} label="Files changed" onPress={() => openUrl($, prFilesUrl(pr))} />
       </Box>
     </Box>
   )
@@ -69,12 +68,19 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
 
 export function prActions($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action[] {
   const isConfirming = ctx.state.confirm === `approve:${prKey(pr)}`
+  const reviewer = ctx.agents.find(one => one.name === reviewName(pr))
+  const review: Action[] =
+    reviewer === undefined
+      ? [{ id: 'review', label: 'review with Claude', onPress: () => reviewPr($, ctx.launch, pr) }]
+      : [
+          { id: 'review-attach', label: 'attach to review', color: COLOR.purple, onPress: () => copyAttach($, reviewer.id, ctx.e.surface) },
+          { id: 'review-output', label: 'review output', color: COLOR.purple, onPress: () => showLogs($, ctx, reviewer) },
+        ]
 
   return [
-    { id: 'review', label: 'review with Claude', onPress: () => reviewPr($, ctx.launch, pr) },
+    ...review,
     { id: 'approve', label: isConfirming ? 'approve? click again' : 'approve', color: isConfirming ? 'warning' : COLOR.green, onPress: () => pressApprove($, pr) },
     { id: 'github', label: 'GitHub ↗', onPress: () => openUrl($, prUrl(pr)) },
-    { id: 'files', label: 'Files ↗', onPress: () => openUrl($, prFilesUrl(pr)) },
     { id: 'graphite', label: 'Graphite ↗', onPress: () => openUrl($, prGraphiteUrl(pr)) },
   ]
 }
