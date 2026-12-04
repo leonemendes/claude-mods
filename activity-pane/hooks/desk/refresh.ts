@@ -52,7 +52,7 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
     let email: string | null = null
     if ('config' in config) {
       const { projects } = config.config
-      logins = projects.some(one => one.repos.length > 0) ? await ghLogins($) : []
+      logins = projects.some(one => one.repos.length > 0) ? [...new Set([...(await ghLogins($)), ...config.config.githubLogins])] : []
       email = !isLinearDue ? before.me.email : projects.some(one => one.linear.length > 0) ? await whoEmail($) : null
       const names = isLinearDue ? projects.flatMap(project => project.linear) : []
       const [loaded, listed] = await Promise.all([Promise.all(projects.map(project => loadRepos($, project, logins))), Promise.all(names.map(name => listIssues($, name)))])
