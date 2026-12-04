@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { DELTA_PROMPT, FULL_MS, isDue, managerRequest, packHash, parseSummary } from '../hooks/desk/manager'
 import { addNote, commentsOf, focusOf, knowledgeForModel, sectionOf, setComment, setFocus } from '../hooks/desk/knowledge'
+import { clampOffset } from '../hooks/desk/page-scroll'
 import { MANAGER_GAP_MS, MAX_DIFF, cleanDiff, packDelta } from '../hooks/desk/manager-pack'
 
 import { CONFIG_PATH, fakes, ghArgs, ghFake, hasText, issueJson, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
@@ -318,5 +319,32 @@ test('the Knowledge tab shows each project file by section, + add writes a line 
   expect(JSON.parse(calls.at(-1).prompt).knowledge).toContain('The phone app')
   await ui.press({ key: 'tab:manager' })
   expect(await hasText(ui, /OBJECTIVE/)).toBe(true)
+  await ui.unmount()
+})
+
+const shift = async (ui: any) => (await ui.findAll({ type: 'Box' })).find((one: any) => one.props.position === 'relative' && one.props.top !== undefined)?.props.top
+
+test('clampOffset keeps the page between its top and its last row', () => {
+  expect(clampOffset(0, -3, 60, 30)).toBe(0)
+  expect(clampOffset(10, 5, 60, 30)).toBe(15)
+  expect(clampOffset(28, 5, 60, 30)).toBe(30)
+  expect(clampOffset(0, 5, 20, 30)).toBe(0)
+})
+
+test('a wheel tick in the docked pane moves only the content: the tab bar and key line stay, a tab change starts at the top, and coming back keeps the place', async ($, on) => {
+  const { f } = managerFakes(on)
+  const ui = await mountLoaded($, f)
+  await wait(60)
+  await ui.press({ key: 'tab:manager' })
+  const result = await $.ui.scroll({ component: 'Pane', requestId: 'desk', offset: 4, by: 4, bodyRows: 30, contentRows: 60, origin: { kind: 'person' } })
+  expect(result).toEqual({})
+  expect(await shift(ui)).toBe(-4)
+  expect(await hasText(ui, /OBJECTIVE/)).toBe(true)
+  expect(await ui.find({ key: 'tab:manager' })).toBeDefined()
+  expect(await ui.find({ key: 'next-tab' })).toBeDefined()
+  await ui.press({ key: 'tab:knowledge' })
+  expect(await shift(ui)).toBe(-0)
+  await ui.press({ key: 'tab:manager' })
+  expect(await shift(ui)).toBe(-4)
   await ui.unmount()
 })

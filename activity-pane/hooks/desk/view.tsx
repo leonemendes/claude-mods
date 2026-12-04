@@ -8,12 +8,13 @@ import { agentsTab } from './agents-list'
 import { agentFindings, currentAgents, pathExists } from './agents'
 import { isReview } from './architecture'
 import { slashCommands } from './slash'
-import { keyLine } from './card'
+import { keyDefs, keyLine, keyRows } from './card'
 import type { KeyDef, Tab } from './card'
 import { CONFIG_FILE, layoutFor } from './config'
 import { knowledgeOf, knowledgeTab } from './knowledge-view'
 import { knowledgeCount } from './knowledge'
 import { managerTab, waitingCount } from './manager-view'
+import { pageOffset, setPaged } from './page-scroll'
 import { settingsTab } from './settings'
 import { loadTodos, openCount, todosTab } from './todos'
 import { compassView, loadThisChat, thisChatTab } from './this-chat'
@@ -245,8 +246,15 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const below = layout === 'columns' && ctx ? columnFooter($, ctx) : null
   const isPinned = e.props.placement !== 'widget'
 
-  const keys = ctx && out && isList && keyLine($, ctx, out.entries, out.entries.find(one => one.id === state.cursor)?.id ?? out.entries[0]?.id, [...(out.extra ?? []), ...subjectKeys($, ctx)], next, cycle)
-  const fill = isPinned ? Math.max(0, (e.props.scroll?.bodyRows ?? 0) - 1) : undefined
+  const defs = ctx && out && isList ? keyDefs($, out.entries, out.entries.find(one => one.id === state.cursor)?.id ?? out.entries[0]?.id, [...(out.extra ?? []), ...subjectKeys($, ctx)], next, cycle) : null
+  const keys = ctx && defs && keyLine(ctx, defs)
+  const bodyRows = e.props.scroll?.bodyRows ?? 0
+  const fill = isPinned ? Math.max(0, bodyRows - 1) : undefined
+  const isPaged = (e.props.placement === 'dock' || e.props.placement === 'full') && bodyRows > 0 && Boolean(out)
+  setPaged(isPaged)
+  const offset = isPaged ? pageOffset(state) : 0
+  const footerRows = 1 + (layout === 'columns' ? Math.max(1, defs ? keyRows(defs, mainWidth) : 1) : defs ? keyRows(defs, mainWidth) : 0)
+  const pinned = (node: RenderElement): RenderElement => (isPaged ? <Box position="absolute" top={(fill ?? 0) - footerRows + (e.props.scroll?.offset ?? 0)} left={0} width={layout === 'columns' ? width : mainWidth} flexDirection="column" backgroundColor={COLOR.pane}>{node}</Box> : node)
   const features = (
     <Box flexDirection="column">
       <Button key="tab:all-todos" plain hover={hover('tab:all-todos')} onPress={() => setDesk($, { tab: state.tab === 'all-todos' ? 'issues' : 'all-todos', selected: null, cursor: null, confirm: null, returnTab: null })}>
@@ -269,22 +277,21 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
     </Button>
   )
   const main = ctx && out && (
-    <Box flexDirection="column" width={mainWidth} flexShrink={0} flexGrow={1}>
+    <Box flexDirection="column" width={mainWidth} flexShrink={0} flexGrow={1} paddingBottom={isPaged && layout !== 'columns' && keys ? footerRows : 0}>
       {back && <Button key="back" plain hotkey="b" hover={hover('back')} label={`◂ ${isReturn ? 'Manager' : state.selected !== null ? current!.name : 'Projects'}`} onPress={onBack} />}
       {isList && !isGlobalPage && tabBar($, ctx)}
       {isList && !isGlobalPage && <Text color={COLOR.border}>{'─'.repeat(mainWidth)}</Text>}
       {state.classifyError !== null && <Text color={COLOR.red}>{clip(state.classifyError, mainWidth)}</Text>}
-      <Box marginTop={1} flexDirection="column" flexGrow={1}>
-        {out.body}
+      <Box marginTop={1} flexDirection="column" flexGrow={1} overflow={isPaged ? 'hidden' : undefined}>
+        {isPaged ? <Box flexDirection="column" flexShrink={0} position="relative" top={-offset}>{out.body}</Box> : out.body}
       </Box>
-      {keys && layout !== 'columns' && <Text color={COLOR.border}>{'─'.repeat(mainWidth)}</Text>}
-      {keys && layout !== 'columns' && keys}
+      {keys && layout !== 'columns' && pinned(<Box flexDirection="column"><Text color={COLOR.border}>{'─'.repeat(mainWidth)}</Text>{keys}</Box>)}
     </Box>
   )
 
   const body =
     layout === 'columns' ? (
-      <Box flexDirection="column" minHeight={fill}>
+      <Box flexDirection="column" minHeight={fill} paddingBottom={isPaged ? footerRows : 0}>
       <Box flexDirection="row" gap={GUTTER} flexGrow={1}>
         <Box flexDirection="column" width={SIDE} flexShrink={0}>
           {projectsColumn($, { ui, data, state }, projects, models, isGlobalPage ? null : current!.name, SIDE)}
@@ -299,11 +306,15 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
         </Box>
         {main}
       </Box>
-      <Text color={COLOR.border}>{'─'.repeat(width)}</Text>
-      <Box flexDirection="row" gap={GUTTER}>
-        <Box width={SIDE} flexShrink={0}>{settingsButton}</Box>
-        <Box width={mainWidth} flexShrink={0}>{keys}</Box>
-      </Box>
+      {pinned(
+        <Box flexDirection="column">
+          <Text color={COLOR.border}>{'─'.repeat(width)}</Text>
+          <Box flexDirection="row" gap={GUTTER}>
+            <Box width={SIDE} flexShrink={0}>{settingsButton}</Box>
+            <Box width={mainWidth} flexShrink={0}>{keys}</Box>
+          </Box>
+        </Box>,
+      )}
       </Box>
     ) : (
       main || (
