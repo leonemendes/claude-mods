@@ -4,7 +4,7 @@ import { gh } from '../prs'
 
 import { approveArgs, initArgv, mergeArgs, noteArgs, reviewArgv, syncArgv } from './architecture'
 import { homeDir } from './config'
-import { draftPath, draftPrompt, postDraft, readDraft } from './review-draft'
+import { draftPath, draftPrompt, postDraft, readDraft, withNote } from './review-draft'
 import { readDesk, setDesk, withBusy } from './state'
 import type { DeskPr, NoteKind } from './types'
 
@@ -61,12 +61,12 @@ export function pressMerge($: EngineInterface, pr: DeskPr) {
 
 export function sendNote($: EngineInterface, kind: NoteKind, pr: DeskPr, text: string) {
   return withBusy($, 'note', async () => {
-    if (text.trim() === '') {
+    const draft = await readDraft($, pr)
+    if (draft === null && text.trim() === '') {
       $.ui.toast('Write something first')
       return
     }
-    const draft = await readDraft($, pr)
-    const failed = draft === null ? (await gh($, noteArgs(kind, pr, text))) === null : !(await postDraft($, pr, draft, kind === 'request' ? 'REQUEST_CHANGES' : 'COMMENT', text))
+    const failed = draft === null ? (await gh($, noteArgs(kind, pr, text))) === null : !(await postDraft($, pr, draft, kind === 'request' ? 'REQUEST_CHANGES' : 'COMMENT', withNote(text, draft.body)))
     $.ui.toast(failed ? `gh could not post on #${pr.number}` : kind === 'request' ? `Requested changes on #${pr.number}` : `Commented on #${pr.number}`)
     if (!failed) await setDesk($, { note: null })
   })

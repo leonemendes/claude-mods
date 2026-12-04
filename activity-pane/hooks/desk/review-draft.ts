@@ -16,6 +16,7 @@ const draftDir = (home: string): string => `${home}/.claude/cache/desk-reviews`
 const draftName = (pr: DeskPr): string => `${pr.repo.replace('/', '__')}__${pr.number}.json`
 export const draftPath = (home: string, pr: DeskPr): string => `${draftDir(home)}/${draftName(pr)}`
 export const isStale = (draft: ReviewDraft, pr: DeskPr): boolean => draft.commitId !== null && pr.head !== undefined && draft.commitId !== pr.head
+export const withNote = (note: string, body: string): string => (note.trim() === '' ? body : `${note.trim()}\n\n${body}`)
 export const postArgs = (pr: DeskPr, path: string): string[] => ['api', '--method', 'POST', `repos/${pr.repo}/pulls/${pr.number}/reviews`, '--input', path]
 
 export const draftPrompt = (path: string): string =>

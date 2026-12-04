@@ -2,7 +2,7 @@ import { ownerOf } from '../hooks/prs'
 import { expect, test } from 'claude-code/testing'
 
 import { actPrompt } from '../hooks/desk/agents'
-import { parseDraft } from '../hooks/desk/review-draft'
+import { parseDraft, withNote } from '../hooks/desk/review-draft'
 
 import { CONFIG, CONFIG_PATH, deskIssue, fakes, ghArgs, ghFake, hasText, issueJson, keys, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
 
@@ -218,4 +218,9 @@ test('a review draft needs a string body and string path and body on each inline
   expect(parseDraft('{"body":"b","event":"APPROVE"}')!.suggested).toBe('APPROVE')
   expect(ownerOf(['api', '--method', 'POST', 'repos/Acme/app/pulls/1/reviews', '--input', 'x'])).toBe('acme')
   expect(ownerOf(['api', 'user'])).toBeNull()
+})
+
+test('my note goes above Claude review comment, and an empty note posts the comment as it is', () => {
+  expect(withNote('  ', 'Claude text')).toBe('Claude text')
+  expect(withNote('Thanks! ', 'Claude text')).toBe('Thanks!\n\nClaude text')
 })
