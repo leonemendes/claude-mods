@@ -16,9 +16,15 @@ let tokens = 0
 export async function withBusy($: EngineInterface, name: string, work: () => Promise<void>): Promise<void> {
   const token = `${name}:${++tokens}`
   await update($, deskBusy, current => current ?? token)
-  if ((await read($, deskBusy)) !== token) return
+  const holder = await read($, deskBusy)
+  if (holder !== token) {
+    $.ui.toast(`Not done: ${String(holder).split(':')[0]} is still running, try again`)
+    return
+  }
   try {
     await work()
+  } catch (error) {
+    $.ui.toast(`${name} failed: ${error instanceof Error ? error.message : String(error)}`)
   } finally {
     await update($, deskBusy, current => (current === token ? null : current))
   }

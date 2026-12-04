@@ -23,6 +23,7 @@ export const CONFIG = JSON.stringify({
 
 type Ran = { exitCode: number; stdout: string; stderr: string; isStdoutTruncated: false; isStderrTruncated: false }
 export type Fakes = {
+  toasts?: string[]
   files: Record<string, string>
   run: (argv: string[], cwd?: string) => Partial<Ran> | undefined
   mcp?: (server: string, tool: string, args: any) => unknown
@@ -50,7 +51,7 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
   on('session.id', () => ({ value: 's1' }))
   on('ui.open', (_: unknown, e: any) => (f.opened.push(e), { value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [] }))
-  on('ui.toast', () => ({ value: undefined }))
+  on('ui.toast', (_: unknown, e: any) => ((f.toasts = [...(f.toasts ?? []), String(e.text ?? e.message ?? JSON.stringify(e))]), { value: undefined }))
   on('clock.every', () => ({ value: undefined }))
   const store: Record<string, unknown> = {}
   on('store.get', (_: unknown, e: any) => ({ value: store[e.key] ?? null }))

@@ -94,24 +94,32 @@ export function prSide($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action
   ]
 }
 
+const NOTE_MAX_ROWS = 12
+
 export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
   const { Box, Input, Text } = ctx.ui
   const note = ctx.state.note
   if (!note || note.key !== prKey(pr)) return undefined
-  const label = note.kind === 'review' ? 'Note for Claude · optional, never posted · Enter starts the review' : `${note.kind === 'request' ? 'Request changes · posted as your review' : 'Comment · posted as you'}${ctx.drafts[note.key] ? ` with Claude's ${ctx.drafts[note.key]!.comments.length} inline comments` : ''}`
+  const draft = ctx.drafts[note.key]
+  const inline = draft ? `, with Claude's ${draft.comments.length} inline comments` : ''
+  const label = note.kind === 'review' ? 'Note for Claude · optional, never posted · Enter starts the review' : note.kind === 'request' ? `Request changes · not sent yet · edit, then Enter posts it as your review${inline}` : `Comment · not sent yet · edit, then Enter posts it as you${inline}`
+  const room = Math.max(20, ctx.width - 6)
+  const rows = Math.min(NOTE_MAX_ROWS, Math.max(3, note.text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil([...line].length / room)), 0)))
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text color={COLOR.dim} backgroundColor={COLOR.card}>{label}</Text>
+      <Text color={note.kind === 'review' ? COLOR.dim : COLOR.amber} backgroundColor={COLOR.card}>{label}</Text>
+      <Box borderStyle="round" borderColor={COLOR.blue} flexDirection="column">
       <Input
         key="pr-note"
-        rows={3}
+        rows={rows}
         value={note.text}
         submitLabel={note.kind === 'review' ? 'start review' : note.kind === 'request' ? 'request changes' : 'comment'}
         onInput={value => setDesk($, { note: { ...note, text: value } })}
         placeholder={note.kind === 'review' ? 'What should Claude look at?' : undefined}
         onSubmit={value => (note.kind === 'review' ? reviewPr($, launchFor(ctx, 'review'), pr, value) : sendNote($, note.kind, pr, value))}
       />
+      </Box>
     </Box>
   )
 }
