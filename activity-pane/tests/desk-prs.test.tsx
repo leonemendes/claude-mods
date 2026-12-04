@@ -343,7 +343,7 @@ test('a note typed before Review with Claude goes to the review prompt and is ne
   await ui.unmount()
 })
 
-test('a review draft shows as ready with the suggestion, opens in the card, and Approve posts its body with the inline comments and no other fields', async ($, on) => {
+test('a review draft shows as ready, opens in the card, edits in the editor, and its Request changes posts the edited text with the inline comments and no other fields', async ($, on) => {
   const f = prFakes(on)
   const path = '/home/u/.claude/cache/desk-reviews/acme__app__12.json'
   f.files[path] = JSON.stringify({ commit_id: 'abc', event: 'REQUEST_CHANGES', body: 'Two problems.', comments: [{ path: 'src/a.ts', line: 4, side: 'RIGHT', body: 'drops the last row', extra: 'x' }], junk: true })
@@ -360,25 +360,37 @@ test('a review draft shows as ready with the suggestion, opens in the card, and 
   await ui.press({ key: 'pr:acme/app#12' })
   expect(await hasText(ui, /Review ready · 1 inline$/)).toBe(true)
   expect(await hasText(ui, /^Request changes$/)).toBe(true)
+  expect(await ui.find({ type: 'Button', key: 'approve' } as never)).toBeUndefined()
   expect(await hasText(ui, /^src\/a\.ts:4$/)).toBe(false)
-  await ui.press({ key: 'draft:acme/app#12' })
+  await ui.press({ key: 'draft:acme/app#12:view' })
   expect(await hasText(ui, /^src\/a\.ts:4$/)).toBe(true)
   await ui.press({ key: 'open-pr' })
   expect(await hasText(ui, /^src\/a\.ts:4$/)).toBe(false)
-  await ui.press({ key: 'draft:acme/app#12' })
+  await ui.press({ key: 'draft:acme/app#12:view' })
   await ui.press({ key: 'draft:acme/app#12:top' })
   expect(await hasText(ui, /^src\/a\.ts:4$/)).toBe(false)
-  await ui.press({ key: 'approve' })
+
+  const edit = '/home/u/.claude/cache/desk-reviews/acme__app__12.md'
+  await ui.press({ key: 'draft:acme/app#12:edit' })
+  expect(f.files[edit]).toBe('Two problems.\n\n<!-- inline 1 · src/a.ts:4 -->\ndrops the last row\n')
+  expect(f.ran.some(one => one.argv.join(' ') === `open -t ${edit}`)).toBe(true)
+  f.files[edit] = 'One problem.\n\n<!-- inline 1 · src/a.ts:4 -->\nloses the last row\n'
+  await ui.press({ key: 'draft:acme/app#12:view' })
+  expect(await hasText(ui, /✎ edited/)).toBe(true)
+
+  await ui.press({ key: 'draft:acme/app#12:post:REQUEST_CHANGES' })
   expect(posted).toEqual([])
-  await ui.press({ key: 'approve' })
+  await ui.press({ key: 'draft:acme/app#12:post:REQUEST_CHANGES' })
   expect(posted).toEqual([
     {
       args: ['api', '--method', 'POST', 'repos/acme/app/pulls/12/reviews', '--input', '/home/u/.claude/cache/desk-reviews/acme__app__12.payload'],
-      payload: { commit_id: 'abc', event: 'APPROVE', body: 'Two problems.', comments: [{ path: 'src/a.ts', line: 4, side: 'RIGHT', body: 'drops the last row' }] },
+      payload: { commit_id: 'abc', event: 'REQUEST_CHANGES', body: 'One problem.', comments: [{ path: 'src/a.ts', line: 4, side: 'RIGHT', body: 'loses the last row' }] },
     },
   ])
   expect(path in f.files).toBe(false)
+  expect(edit in f.files).toBe(false)
   expect('/home/u/.claude/cache/desk-reviews/acme__app__12.posted' in f.files).toBe(true)
+  expect('/home/u/.claude/cache/desk-reviews/acme__app__12.posted.md' in f.files).toBe(true)
   await ui.unmount()
 })
 
@@ -392,10 +404,23 @@ test('hiding an open review draft scrolls the page back to where it was before t
   await ui.press({ key: 'pr:acme/app#12' })
   await scroll(0, 4)
   expect(await shift()).toBe(-4)
-  await ui.press({ key: 'draft:acme/app#12' })
+  await ui.press({ key: 'draft:acme/app#12:view' })
   await scroll(4, 20)
   expect(await shift()).toBe(-24)
   await ui.press({ key: 'draft:acme/app#12:top' })
   expect(await shift()).toBe(-4)
+  await ui.unmount()
+})
+
+test('This chat shows each of its PRs with a GitHub and a Graphite link', async ($, on) => {
+  const f = prFakes(on)
+  on('tool.call', (_: unknown, e: any) => ({ result: {}, text: e.tool === 'Bash' ? 'https://github.com/acme/app/pull/7' : 'ok' }))
+  const ui = await mountLoaded($, f)
+  await $.tool.call({ tool: 'Bash', command: 'gh pr create --fill' })
+  await ui.press({ key: 'tab:this-chat' })
+  await ui.press({ key: 'this-chat:github:acme/app#7' })
+  await ui.press({ key: 'this-chat:graphite:acme/app#7' })
+  const opened = f.ran.filter(one => one.argv[0] === 'open').map(one => one.argv[1])
+  expect(opened).toEqual(['https://github.com/acme/app/pull/7', 'https://app.graphite.com/github/pr/acme/app/7'])
   await ui.unmount()
 })

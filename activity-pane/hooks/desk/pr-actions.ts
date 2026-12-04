@@ -4,7 +4,8 @@ import { gh } from '../prs'
 
 import { approveArgs, initArgv, mergeArgs, noteArgs, reviewArgv, syncArgv } from './architecture'
 import { homeDir } from './config'
-import { draftPath, draftPrompt, postDraft, readDraft, withNote } from './review-draft'
+import { EVENTS, draftPath, draftPrompt, postDraft, readDraft, withNote } from './review-draft'
+import type { ReviewEvent } from './review-draft'
 import { readDesk, setDesk, withBusy } from './state'
 import type { DeskPr, NoteKind } from './types'
 
@@ -69,6 +70,25 @@ export function sendNote($: EngineInterface, kind: NoteKind, pr: DeskPr, text: s
     const failed = draft === null ? (await gh($, noteArgs(kind, pr, text))) === null : !(await postDraft($, pr, draft, kind === 'request' ? 'REQUEST_CHANGES' : 'COMMENT', withNote(text, draft.body)))
     $.ui.toast(failed ? `gh could not post on #${pr.number}` : kind === 'request' ? `Requested changes on #${pr.number}` : `Commented on #${pr.number}`)
     if (!failed) await setDesk($, { note: null })
+  })
+}
+
+export function postReview($: EngineInterface, pr: DeskPr, event: ReviewEvent) {
+  return withBusy($, 'post-review', async () => {
+    const id = `post:${event}:${pr.repo}#${pr.number}`
+    if ((await readDesk($)).confirm !== id) {
+      await setDesk($, { confirm: id })
+      return
+    }
+    await setDesk($, { confirm: null })
+    const draft = await readDraft($, pr)
+    if (draft === null) {
+      $.ui.toast(`No review draft for #${pr.number}`)
+      return
+    }
+    const isPosted = await postDraft($, pr, draft, event, draft.body)
+    $.ui.toast(isPosted ? `${EVENTS[event]} posted on #${pr.number} with ${draft.comments.length} inline comments` : `gh could not post the review on #${pr.number}`)
+    if (isPosted) await setDesk($, { openDraft: null })
   })
 }
 

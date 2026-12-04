@@ -69,7 +69,7 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
       {isOpen && (
         <Box flexDirection="row" gap={2} marginTop={1}>
           <Button key="review" plain hotkey="r" hover={hover('review')} label={reviewAction($, ctx, pr).label} onPress={reviewAction($, ctx, pr).onPress} />
-          <Button key="approve" plain hotkey="v" hover={hover('approve', 'success')} label="approve…" onPress={() => pressApprove($, pr)} />
+          {!ctx.drafts[prKey(pr)] && <Button key="approve" plain hotkey="v" hover={hover('approve', 'success')} label="approve…" onPress={() => pressApprove($, pr)} />}
         </Box>
       )}
       {noteBox($, ctx, pr)}
@@ -87,10 +87,13 @@ export function prSide($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action
   const isMerging = ctx.state.confirm === `merge:${key}`
   const open = (kind: NoteKind) => () => setDesk($, { note: ctx.state.note?.key === key && ctx.state.note.kind === kind ? null : { key, kind, text: '' } })
 
+  const merge: Action = { id: 'merge', label: isMerging ? 'Merge? press again' : 'Merge', kind: 'outline', color: isMerging ? COLOR.amber : COLOR.purple, onPress: () => pressMerge($, pr) }
+  if (ctx.drafts[key]) return [merge]
+
   return [
     { id: 'request', label: 'Request changes', kind: 'outline', color: COLOR.amber, onPress: open('request') },
     { id: 'comment', label: 'Comment', kind: 'outline', color: COLOR.blue, onPress: open('comment') },
-    { id: 'merge', label: isMerging ? 'Merge? press again' : 'Merge', kind: 'outline', color: isMerging ? COLOR.amber : COLOR.purple, onPress: () => pressMerge($, pr) },
+    merge,
   ]
 }
 
@@ -132,6 +135,8 @@ export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
 
 export function prActions($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action[] {
   const isConfirming = ctx.state.confirm === `approve:${prKey(pr)}`
+
+  if (ctx.drafts[prKey(pr)]) return [reviewAction($, ctx, pr)]
 
   return [
     reviewAction($, ctx, pr),

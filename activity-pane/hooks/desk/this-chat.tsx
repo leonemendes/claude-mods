@@ -125,11 +125,17 @@ export function thisChatTab($: EngineInterface, ctx: DeskContext, chat: ThisChat
         const status = chat.statuses[prKey(pr)]
 
         return (
-          <Button key={`this-chat:pr:${prKey(pr)}`} plain hover={hover(`this-chat:pr:${prKey(pr)}`)} onPress={() => openUrl($, prUrl(pr, chat.host))}>
-            <Text color={status ? statusColor(status) : COLOR.dim}>{'  ● '}</Text>
-            <Text color={COLOR.text}>{`${pr.owner}/${pr.repo}#${pr.number}`}</Text>
-            <Text color={COLOR.dim}>{` ${chat.host === 'github' ? 'GitHub' : 'Graphite'} ↗`}</Text>
-          </Button>
+          <Box flexDirection="row" gap={1}>
+            <Button key={`this-chat:pr:${prKey(pr)}`} plain hover={hover(`this-chat:pr:${prKey(pr)}`)} onPress={() => openUrl($, prUrl(pr, chat.host))}>
+              <Text color={status ? statusColor(status) : COLOR.dim}>{'  ● '}</Text>
+              <Text color={COLOR.text}>{`${pr.owner}/${pr.repo}#${pr.number}`}</Text>
+            </Button>
+            {(['github', 'graphite'] as const).map(host => (
+              <Button key={`this-chat:${host}:${prKey(pr)}`} plain hover={hover(`this-chat:${host}:${prKey(pr)}`)} onPress={() => openUrl($, prUrl(pr, host))}>
+                <Text color={COLOR.blue}>{`${host === 'github' ? 'GitHub' : 'Graphite'} ↗`}</Text>
+              </Button>
+            ))}
+          </Box>
         )
       })}
     </Box>

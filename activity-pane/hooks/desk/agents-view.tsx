@@ -181,8 +181,8 @@ export async function openLinked($: EngineInterface, agent: LinkedAgent, ctx: De
 }
 
 
-const ARMS = /(^|:)(approve|merge|stop)$|^stop:|^pr-approve$|^todo-x:/
-const ARMED = /^(approve|merge|todo-x):/
+const ARMS = /(^|:)(approve|merge|stop)$|^stop:|^pr-approve$|^todo-x:|^draft:.*:post:/
+const ARMED = /^(approve|merge|todo-x|post):/
 const KEEPS_CHAT = /(^|:)(reply|review)$|^chat:|^slash:agent-reply:|^pr-review$/
 
 export async function disarm($: EngineInterface, e: UiPressArgument, next: (e: UiPressArgument) => Promise<UiPressResult>): Promise<UiPressResult> {

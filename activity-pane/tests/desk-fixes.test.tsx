@@ -2,7 +2,7 @@ import { ownerOf } from '../hooks/prs'
 import { expect, test } from 'claude-code/testing'
 
 import { actPrompt } from '../hooks/desk/agents'
-import { parseDraft, withNote } from '../hooks/desk/review-draft'
+import { applyEdits, parseDraft, toMarkdown, withNote } from '../hooks/desk/review-draft'
 
 import { CONFIG, CONFIG_PATH, deskIssue, fakes, ghArgs, ghFake, hasText, issueJson, keys, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
 
@@ -223,4 +223,15 @@ test('a review draft needs a string body and string path and body on each inline
 test('my note goes above Claude review comment, and an empty note posts the comment as it is', () => {
   expect(withNote('  ', 'Claude text')).toBe('Claude text')
   expect(withNote('Thanks! ', 'Claude text')).toBe('Thanks!\n\nClaude text')
+})
+
+test('an edited review markdown keeps the comment and the inline comments whose markers remain, and drops a deleted or emptied one', () => {
+  const draft = parseDraft(JSON.stringify({ body: 'Body', comments: [{ path: 'a.ts', line: 1, body: 'one' }, { path: 'b.ts', line: 2, body: 'two' }, { path: 'c.ts', body: 'three' }] }))!
+  const markdown = toMarkdown(draft)
+  expect(markdown).toBe('Body\n\n<!-- inline 1 · a.ts:1 -->\none\n\n<!-- inline 2 · b.ts:2 -->\ntwo\n\n<!-- inline 3 · c.ts -->\nthree\n')
+  expect(applyEdits(draft, markdown).comments.map(one => one.body)).toEqual(['one', 'two', 'three'])
+  const edited = applyEdits(draft, 'New body\n\n<!-- inline 1 · a.ts:1 -->\nONE\n\n<!-- inline 3 · c.ts -->\n  \n')
+  expect(edited.body).toBe('New body')
+  expect(edited.comments.map(one => [one.path, one.fields.body])).toEqual([['a.ts', 'ONE']])
+  expect(edited.isEdited).toBe(true)
 })

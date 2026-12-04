@@ -72,6 +72,7 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
     if (names.length === 0) throw new Error('ENOENT')
     return { value: names.map(name => ({ name, kind: 'file' })) }
   })
+  on('fs.exists', (_: unknown, e: any) => ({ value: e.path in f.files }))
   on('fs.remove', (_: unknown, e: any) => (delete f.files[e.path], { value: undefined }))
   on('fs.rename',(_: unknown, e: any) => ((f.files[e.to] = f.files[e.from]!), delete f.files[e.from], { value: undefined }))
   on('fs.write', (_: unknown, e: any) => ((f.files[e.path] = e.content ?? e.text ?? e.data), { value: undefined }))

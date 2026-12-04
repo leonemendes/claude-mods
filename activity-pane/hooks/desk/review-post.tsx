@@ -2,13 +2,16 @@ import type { EngineInterface } from 'claude-code'
 
 import { hover } from '../sessions'
 
-import { EVENTS, isStale } from './review-draft'
 import { hideDraft, openDraftAt } from './page-scroll'
+import { postReview } from './pr-actions'
+import { EVENTS, editDraft, isStale } from './review-draft'
+import type { ReviewEvent } from './review-draft'
 import { COLOR, clip } from './ui'
 import type { DeskContext } from './ui'
 import type { DeskPr } from './types'
 
-const SUGGESTED: Record<string, string> = { APPROVE: COLOR.green, COMMENT: COLOR.blue, REQUEST_CHANGES: COLOR.amber }
+const TONE: Record<ReviewEvent, string> = { APPROVE: COLOR.green, COMMENT: COLOR.blue, REQUEST_CHANGES: COLOR.amber }
+const ORDER: ReviewEvent[] = ['APPROVE', 'REQUEST_CHANGES', 'COMMENT']
 
 export function draftPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr, chat?: () => void) {
   const key = `${pr.repo}#${pr.number}`
@@ -17,26 +20,35 @@ export function draftPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr, cha
   const { Box, Button, Markdown, Text } = ctx.ui
   const isOpen = ctx.state.openDraft === key
   const bg = COLOR.pane
-  const inline = `${draft.comments.length} inline`
+  const link = (id: string, label: string, color: string, onPress: () => unknown) => (
+    <Button key={`draft:${key}:${id}`} plain hover={hover(`draft:${key}:${id}`)} onPress={onPress}>
+      <Text color={color} backgroundColor={bg}>{label}</Text>
+    </Button>
+  )
+  const post = (event: ReviewEvent) => {
+    const isArmed = ctx.state.confirm === `post:${event}:${key}`
+    const label = isArmed ? ` ${EVENTS[event]}? press again ` : ` ${EVENTS[event]} `
+    return (
+      <Button key={`draft:${key}:post:${event}`} plain hover={hover(`draft:${key}:post:${event}`)} onPress={() => postReview($, pr, event)}>
+        <Text color={isArmed ? COLOR.pane : TONE[event]} backgroundColor={isArmed ? TONE[event] : COLOR.card} bold={draft.suggested === event}>{label}</Text>
+      </Button>
+    )
+  }
 
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={COLOR.green} backgroundColor={bg} paddingX={1} marginTop={1}>
       <Box flexDirection="row">
-        <Text bold color={COLOR.green} backgroundColor={bg}>{`Review ready · ${inline}`}</Text>
+        <Text bold color={COLOR.green} backgroundColor={bg}>{`Review ready · ${draft.comments.length} inline${draft.isEdited ? ' · ✎ edited' : ''}`}</Text>
         <Box flexGrow={1} />
         {draft.suggested !== null && (
           <Text color={COLOR.dim} backgroundColor={bg}>
             {'suggests '}
-            <Text color={SUGGESTED[draft.suggested]} backgroundColor={bg}>{EVENTS[draft.suggested]}</Text>
+            <Text color={TONE[draft.suggested]} backgroundColor={bg}>{EVENTS[draft.suggested]}</Text>
           </Text>
         )}
       </Box>
       {isStale(draft, pr) && <Text color={COLOR.amber} backgroundColor={bg}>Reviewed an older commit: inline comments may show as outdated.</Text>}
-      {isOpen && (
-        <Button key={`draft:${key}:top`} plain hover={hover(`draft:${key}:top`)} onPress={() => hideDraft($)}>
-          <Text color={COLOR.green} backgroundColor={bg}>▾ hide review</Text>
-        </Button>
-      )}
+      {isOpen && link('top', '▾ hide review', COLOR.green, () => hideDraft($))}
       {isOpen && (
         <Box flexDirection="column" marginTop={1}>
           <Markdown text={draft.body} />
@@ -49,16 +61,14 @@ export function draftPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr, cha
         </Box>
       )}
       <Box flexDirection="row" gap={2} marginTop={isOpen ? 1 : 0}>
-        <Button key={`draft:${key}`} plain hover={hover(`draft:${key}`)} onPress={() => (isOpen ? hideDraft($) : openDraftAt($, key))}>
-          <Text color={COLOR.green} backgroundColor={bg}>{isOpen ? '▾ hide review' : '▸ view review'}</Text>
-        </Button>
-        {chat && (
-          <Button key={`chat:${key}`} plain hover={hover(`chat:${key}`)} onPress={chat}>
-            <Text color={COLOR.purple} backgroundColor={bg}>chat with review</Text>
-          </Button>
-        )}
+        {link('view', isOpen ? '▾ hide review' : '▸ view review', COLOR.green, () => (isOpen ? hideDraft($) : openDraftAt($, key)))}
+        {link('edit', '✎ edit', COLOR.text, () => editDraft($, pr))}
+        {chat && link('chat', 'chat with review', COLOR.purple, chat)}
       </Box>
-      <Text color={COLOR.dim} backgroundColor={bg}>Approve, Comment or Request changes posts it with the inline comments</Text>
+      <Box flexDirection="row" gap={1} marginTop={1}>
+        {ORDER.map(post)}
+      </Box>
+      <Text color={COLOR.dim} backgroundColor={bg}>{`Each posts the comment above with its ${draft.comments.length} inline comments as you`}</Text>
     </Box>
   )
 }
