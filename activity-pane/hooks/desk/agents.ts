@@ -41,8 +41,8 @@ export function actPrompt(issue: DeskIssue, repo: DeskRepo): string {
   return `Work on Linear issue ${issue.key}. Read it with the Linear connector first. Repo: ${repo.path}. Make a worktree named ${issue.key.toLowerCase()}${issue.branch === '' ? '' : ` on branch ${issue.branch}`}. Stop at a draft PR.`
 }
 
-export function actArgv(launch: string[], issue: DeskIssue, repo: DeskRepo): string[] {
-  return ['claude', '--bg', '-n', `code · ${issue.key}`, ...launch, actPrompt(issue, repo)]
+export function actArgv(launch: string[], issue: DeskIssue, repo: DeskRepo, prompt: string = actPrompt(issue, repo)): string[] {
+  return ['claude', '--bg', '-n', `code · ${issue.key}`, ...launch, prompt]
 }
 
 export async function pathExists($: EngineInterface, path: string): Promise<boolean> {

@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { actArgv, linkAgents } from '../hooks/desk/agents'
 import { linkPr } from '../hooks/desk/classify'
 
-import { CONFIG, CONFIG_PATH, deskIssue, deskPr, fakes, ghFake, hasText, issueJson, keys, linearFake, mountLoaded, wait } from './desk-fakes'
+import { CONFIG, CONFIG_PATH, deskIssue, deskPr, fakes, ghFake, hasText, inputNode, issueJson, keys, linearFake, mountLoaded, wait } from './desk-fakes'
 
 const STATE = '*/jobs/aaaaaaaa/state.json'
 const REPO = '/home/u/code/app'
@@ -19,7 +19,10 @@ const agentsJson = (extra: unknown[] = []) =>
 function deskFakes(on: any, issues: unknown[] = [issueJson('ACME-12')]) {
   const f = fakes(on, { files: { [CONFIG_PATH]: CONFIG, [`${REPO}/README`]: '', [STATE]: JSON.stringify({ needs: 'Keep the first library or move to the second?', detail: 'running tests', tokens: 41000 }) } })
   const gh = ghFake([])
-  f.run = (argv, cwd) => (argv.join(' ') === '/bin/zsh -lc claude agents --json' ? { exitCode: 0, stdout: agentsJson() } : gh(argv))
+  f.run = (argv, cwd) => {
+    if (argv[0] === 'claude') return { exitCode: 0, stdout: 'dddddddd\n' }
+    return argv.join(' ') === '/bin/zsh -lc claude agents --json' ? { exitCode: 0, stdout: agentsJson() } : gh(argv)
+  }
   f.mcp = linearFake([issues])
   return f
 }
@@ -52,13 +55,35 @@ test('the act command is an argv with the key, repo and branch, never the title 
   expect(argv).not.toContain('-lc')
 })
 
+test('the Act prompt can be edited, the edit is what the agent gets, and Enter in the box starts it once', async ($, on) => {
+  const f = deskFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'issue:ACME-12' })
+  await ui.press({ key: 'act' })
+  await ui.input({ key: 'act-prompt', text: 'Only write the failing test for ACME-12.', kind: 'change' })
+  expect(await hasText(ui, /Prompt · edited/)).toBe(true)
+  expect(started(f)).toHaveLength(0)
+  await ui.press({ key: 'act-go' })
+  expect(started(f)).toHaveLength(1)
+  expect(started(f)[0]!.argv.at(-1)).toBe('Only write the failing test for ACME-12.')
+  await wait(40)
+  expect(await keys(ui)).not.toContain('act-go')
+  await ui.press({ key: 'act' })
+  expect(await hasText(ui, /Prompt · edit it before you start/)).toBe(true)
+  expect((await inputNode(ui, 'act-prompt')).props.value).toMatch(/^Work on Linear issue ACME-12\./)
+  await ui.input({ key: 'act-prompt', text: 'Second run.', kind: 'submit' })
+  expect(started(f)).toHaveLength(2)
+  expect(started(f)[1]!.argv.at(-1)).toBe('Second run.')
+  await ui.unmount()
+})
+
 test('Act opens a confirm view with the repo picker and prompt, and runs nothing until the start key', async ($, on) => {
   const f = deskFakes(on)
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'issue:ACME-12' })
   await ui.press({ key: 'act' })
   expect(await keys(ui)).toContain('repo:0')
-  expect(await hasText(ui, /Work on Linear issue ACME-12/)).toBe(true)
+  expect((await inputNode(ui, 'act-prompt')).props.value).toMatch(/^Work on Linear issue ACME-12\./)
   expect(started(f)).toHaveLength(0)
   await ui.press({ key: 'act-go' })
   expect(started(f)).toHaveLength(1)

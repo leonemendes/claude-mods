@@ -122,6 +122,7 @@ export async function mountLoaded($: any, f: Fakes, columns = 100) {
 
 const texts = async (ui: any) => (await ui.findAll({ type: 'Text' })).map((one: any) => String(one.text))
 export const hasText = async (ui: any, re: RegExp) => (await texts(ui)).some(text => re.test(text))
+export const inputNode = async (ui: any, key: string): Promise<any> => ui.find({ type: 'Input', key } as never)
 export const keys = async (ui: any): Promise<string[]> => (await ui.findAll({ type: 'Button' })).map((one: any) => String(one.key))
 
 export const issueJson = (id: string, extra: Record<string, unknown> = {}) => ({

@@ -64,6 +64,7 @@ export type DeskUi = {
   selected: string | null
   cursor: string | null
   confirm: string | null
+  draft: { key: string; text: string } | null
   repo: number
   isBacklogOpen: boolean
   logs: Record<string, string>

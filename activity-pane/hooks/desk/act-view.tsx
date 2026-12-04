@@ -9,15 +9,19 @@ import { setDesk, withBusy } from './state'
 import type { DeskContext } from './ui'
 import type { DeskIssue, DeskRepo } from './types'
 
-function start($: EngineInterface, launch: string[], issue: DeskIssue, repo: DeskRepo) {
-  return withBusy($, 'act', () => startNow($, launch, issue, repo))
+function start($: EngineInterface, launch: string[], issue: DeskIssue, repo: DeskRepo, prompt: string) {
+  return withBusy($, 'act', () => startNow($, launch, issue, repo, prompt))
 }
 
-async function startNow($: EngineInterface, launch: string[], issue: DeskIssue, repo: DeskRepo): Promise<void> {
+async function startNow($: EngineInterface, launch: string[], issue: DeskIssue, repo: DeskRepo, prompt: string): Promise<void> {
+  if (prompt.trim() === '') {
+    $.ui.toast('The prompt is empty')
+    return
+  }
   try {
-    await act($, actArgv(launch, issue, repo), repo, await homeDir($))
+    await act($, actArgv(launch, issue, repo, prompt), repo, await homeDir($))
     $.ui.toast(`Started code · ${issue.key}`)
-    await setDesk($, { confirm: null })
+    await setDesk($, { confirm: null, draft: null })
     await loadAgents($, true)
   } catch (error) {
     $.ui.toast(`Could not start: ${error instanceof Error ? error.message : String(error)}`)
@@ -25,10 +29,12 @@ async function startNow($: EngineInterface, launch: string[], issue: DeskIssue, 
 }
 
 export function actView($: EngineInterface, ctx: DeskContext, row: Row) {
-  const { Box, Button, Text } = ctx.ui
+  const { Box, Button, Input, Text } = ctx.ui
   const { issue } = row
   const repos = ctx.project.repos
   const repo = repos[ctx.state.repo] ?? repos[0]
+  const draft = ctx.state.draft?.key === issue.key ? ctx.state.draft.text : undefined
+  const prompt = draft ?? (repo === undefined ? '' : actPrompt(issue, repo))
   const email = ctx.data.me.email
   const isOther = email !== null && issue.assignee !== null && issue.assignee !== email
 
@@ -47,15 +53,23 @@ export function actView($: EngineInterface, ctx: DeskContext, row: Row) {
           ))}
           {!ctx.isRepoFound && <Text color="error">path not found</Text>}
           <Box marginTop={1} flexDirection="column">
-            <Text dimColor>Prompt</Text>
-            <Text>{actPrompt(issue, repo)}</Text>
+            <Text dimColor>{draft === undefined ? 'Prompt · edit it before you start' : 'Prompt · edited'}</Text>
+            <Input
+              key="act-prompt"
+              rows={6}
+              value={prompt}
+              submitLabel="start agent"
+              onInput={value => setDesk($, { draft: { key: issue.key, text: value } })}
+              onSubmit={value => (ctx.isRepoFound ? start($, ctx.launch, issue, repo, value) : undefined)}
+            />
+            {draft !== undefined && <Button key="act-reset" plain hover={hover('act-reset')} label="reset to the default prompt" onPress={() => setDesk($, { draft: null })} />}
           </Box>
         </Box>
       )}
       {isOther && <Text color="warning">not assigned to you</Text>}
       <Box flexDirection="row" gap={2} marginTop={1}>
-        {repo !== undefined && ctx.isRepoFound && <Button key="act-go" plain hotkey="y" hover={hover('act-go', 'success')} label="start agent" onPress={() => start($, ctx.launch, issue, repo)} />}
-        <Button key="act-cancel" plain hover={hover('act-cancel')} label="cancel" onPress={() => setDesk($, { confirm: null })} />
+        {repo !== undefined && ctx.isRepoFound && <Button key="act-go" plain hotkey="y" hover={hover('act-go', 'success')} label="start agent" onPress={() => start($, ctx.launch, issue, repo, prompt)} />}
+        <Button key="act-cancel" plain hover={hover('act-cancel')} label="cancel" onPress={() => setDesk($, { confirm: null, draft: null })} />
       </Box>
     </Box>
   )
