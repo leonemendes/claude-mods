@@ -17,16 +17,18 @@ export const LINEAR_REFRESH_MS = 5 * 60_000
 
 async function loadRepos($: EngineInterface, project: DeskProject, logins: string[]): Promise<Record<string, RepoData>> {
   const repos: Record<string, RepoData> = {}
+  const before = (await readData($)).repos
   for (const repo of project.repos) {
     const open = await listOpenPrs($, repo.slug, logins)
     const merged = await listMergedPrs($, repo.slug, logins)
+    const kept = open === null ? before[repo.slug]?.open : undefined
     repos[repo.slug] = {
-      open: open ?? [],
+      open: open ?? kept ?? [],
       merged,
       mentions: await listMentionPrs($, repo.slug, logins),
       arch: await archStates($, repo, merged),
       main: await mainCheckout($, repo),
-      error: open === null ? `could not read ${repo.slug} with gh` : null,
+      error: open === null ? `gh could not read ${repo.slug} (often a short GitHub rate limit)${kept?.length ? ', showing the last list' : ''}` : null,
     }
   }
 

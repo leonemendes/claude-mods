@@ -156,7 +156,7 @@ test('a repo that gh cannot read shows one dim line instead of No watched PRs', 
   f.run = () => undefined
   const ui = await mountLoaded($, f)
   await ui.press({ key: 'tab:prs' })
-  expect(await hasText(ui, /could not read acme\/app with gh/)).toBe(true)
+  expect(await hasText(ui, /gh could not read acme\/app \(often a short GitHub rate limit\)$/)).toBe(true)
   expect(await hasText(ui, /No watched PRs/)).toBe(false)
   await ui.unmount()
 })
