@@ -256,16 +256,16 @@ const PR_PILL = /\s*·\s*PR #\d+/
 
 const FOOTER_GAP = 2
 const DESK_MAX = 99
-const DESK_SLOT = `desk ${DESK_MAX} ●`.length
+const DESK_SLOT = `Desk ${DESK_MAX} ●`.length
 
-type Labels = { files: string; pulls: string; desk: string }
+type Labels = { files: string; pulls: string; desk: string; needs: boolean }
 
 async function footerLabels($: EngineInterface): Promise<Labels> {
   const files = new Set((await read($, edits)).map(one => one.path)).size
   const pulls = (await read($, prs)).length
   const needs = await readNeeds($)
 
-  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: needs > 0 ? `desk ${Math.min(needs, DESK_MAX)} ●`.padEnd(DESK_SLOT) : ' '.repeat(DESK_SLOT) }
+  return { files: files > 0 ? `Files ${files} ›` : 'Files ›', pulls: pulls > 0 ? `PRs ${pulls} ›` : 'PRs ›', desk: (needs > 0 ? `Desk ${Math.min(needs, DESK_MAX)} ●` : 'Desk ›').padEnd(DESK_SLOT), needs: needs > 0 }
 }
 
 const footerWidth = (labels: Labels) => labels.files.length + FOOTER_GAP + labels.pulls.length + FOOTER_GAP + DESK_SLOT
@@ -568,13 +568,9 @@ export const register: Register = on => {
       <Box flexDirection="row" gap={FOOTER_GAP}>
         <Button key="open-files" plain hover={hover('open-files')} label={labels.files} onPress={() => togglePane($)} />
         <Button key="open-prs" plain hover={hover('open-prs')} label={labels.pulls} onPress={() => togglePane($, PR_PANE)} />
-        {labels.desk.trim() === '' ? (
-          <Text>{labels.desk}</Text>
-        ) : (
-          <Button key="open-desk" plain hover={hover('open-desk', 'warning')} onPress={() => togglePane($, DESK_PANE)}>
-            <Text color="warning">{labels.desk}</Text>
-          </Button>
-        )}
+        <Button key="open-desk" plain hover={hover('open-desk', labels.needs ? 'warning' : undefined)} onPress={() => togglePane($, DESK_PANE)}>
+          <Text color={labels.needs ? 'warning' : undefined}>{labels.desk}</Text>
+        </Button>
       </Box>
     )
     const label = { length: footerWidth(labels) }
