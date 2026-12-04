@@ -4,7 +4,7 @@ export type DeskRepo = { slug: string; path: string }
 export type DeskProject = { name: string; repos: DeskRepo[]; linear: string[] }
 export type RunKind = 'review' | 'act' | 'sync' | 'classify' | 'manager'
 export type RunSetting = { model?: string; effort?: string }
-export type DeskConfig = { projects: DeskProject[]; launch: string[]; runs: Partial<Record<RunKind, RunSetting>> }
+export type DeskConfig = { projects: DeskProject[]; launch: string[]; runs: Partial<Record<RunKind, RunSetting>>; managerDiffs: boolean }
 export type ConfigResult = { config: DeskConfig } | { error: string }
 
 export type DeskPr = {

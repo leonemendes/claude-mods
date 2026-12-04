@@ -4,7 +4,7 @@ import { hover } from '../sessions'
 
 import { cursorId } from './card'
 import type { Tab } from './card'
-import { EFFORTS, FALLBACK, MODELS, RUN_KINDS, saveRun } from './config'
+import { EFFORTS, FALLBACK, MODELS, RUN_KINDS, saveDiffs, saveRun } from './config'
 import { setData, setDesk, withBusy } from './state'
 import { COLOR, clip } from './ui'
 import type { DeskContext } from './ui'
@@ -38,6 +38,17 @@ function toggle($: EngineInterface, ctx: DeskContext, kind: RunKind, field: keyo
   return setDesk($, { cursor: `run:${kind}`, picker: ctx.state.picker === id ? null : id })
 }
 
+function toggleDiffs($: EngineInterface, isOn: boolean) {
+  return withBusy($, 'settings', async () => {
+    try {
+      const config = await saveDiffs($, isOn)
+      await setData($, data => ({ ...data, config }))
+    } catch (error) {
+      $.ui.toast(`Could not save settings: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  })
+}
+
 const launchText = (launch: string[]): string => {
   const mods = launch.filter(arg => arg === '--plugin-dir').length
   const rest = launch.filter((arg, i) => arg !== '--plugin-dir' && launch[i - 1] !== '--plugin-dir')
@@ -49,6 +60,7 @@ export function settingsTab($: EngineInterface, ctx: DeskContext): Tab {
   const { Box, Button, Text } = ctx.ui
   const entries = RUN_KINDS.map(kind => ({ id: `run:${kind}`, open: () => toggle($, ctx, kind, 'model') }))
   const current = cursorId(entries, ctx.state.cursor)
+  const isDiffs = ctx.data.config !== null && 'config' in ctx.data.config && ctx.data.config.config.managerDiffs
   const selected = RUN_KINDS.find(kind => `run:${kind}` === current) ?? RUN_KINDS[0]!
   const fallback = (kind: RunKind, field: keyof RunSetting): string => (FALLBACK[kind]?.[field] ? `${DEFAULT} · ${FALLBACK[kind][field]}` : DEFAULT)
   const shown = (kind: RunKind, field: keyof RunSetting): string => ctx.runs[kind]?.[field] ?? fallback(kind, field)
@@ -108,6 +120,15 @@ export function settingsTab($: EngineInterface, ctx: DeskContext): Tab {
           </Box>
         )
       })}
+      <Box flexDirection="row" marginTop={1}>
+        <Box width={NAME_WIDTH}>
+          <Text>{'  Manager reads diffs'}</Text>
+        </Box>
+        <Button key="manager-diffs" plain hover={hover('manager-diffs')} onPress={() => toggleDiffs($, !isDiffs)}>
+          <Text color={isDiffs ? COLOR.amber : COLOR.dim}>{isDiffs ? '● on' : '○ off'}</Text>
+        </Button>
+      </Box>
+      <Text color={COLOR.dim}>{clip('  only your own PRs · 20 KB each · secret-looking lines removed', ctx.width)}</Text>
       <Box marginTop={1} flexDirection="column">
         <Text color={COLOR.dim}>{clip(`Shared launch flags: ${launchText(ctx.launch)}`, ctx.width)}</Text>
         <Text color={COLOR.dim}>{clip('default lets the CLI pick · saved to ~/.claude/issue-desk.json', ctx.width)}</Text>
