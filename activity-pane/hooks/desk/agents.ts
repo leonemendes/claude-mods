@@ -6,6 +6,7 @@ import { readAgents } from '../sessions'
 
 import { mentions } from './classify'
 import type { ChatLine, DeskData, DeskIssue, DeskRepo, LinkedAgent, ReviewFinding } from './types'
+import { deskName } from './ui'
 
 const AGENT_ID = /^[0-9a-f]{8}$/
 const RUN_TIMEOUT_MS = 60_000
@@ -51,7 +52,7 @@ export function actPrompt(issue: DeskIssue, repo: DeskRepo): string {
 }
 
 export function actArgv(launch: string[], issue: DeskIssue, repo: DeskRepo, prompt: string = actPrompt(issue, repo)): string[] {
-  return ['claude', '--bg', '-n', `code · ${issue.key}`, ...launch, prompt]
+  return ['claude', '--bg', '-n', deskName(`code · ${issue.key}`), ...launch, prompt]
 }
 
 export async function pathExists($: EngineInterface, path: string): Promise<boolean> {

@@ -24,6 +24,12 @@ export type DeskContext = {
   width: number
 }
 
+export const DESK_TAG = 'desk · '
+
+export const deskName = (name: string): string => `${DESK_TAG}${name}`
+
+export const isDeskAgent = (name: string): boolean => name.startsWith(DESK_TAG)
+
 export const clip = (text: string, width: number): string => (text.length > width ? text.slice(0, Math.max(1, width - 1)) + '…' : text)
 
 export const COLOR = { pane: '#12151c', ink: '#0b1020', amber: '#f0b45a', green: '#5fd39a', blue: '#7aa2ff', red: '#ff7b7b', purple: '#c792ea', dim: '#8b93a3', text: '#c4c9d4', selected: '#1d2333', card: '#1a2030', border: '#2a2f3a', cardBorder: '#3a4258' } as const

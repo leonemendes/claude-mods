@@ -33,7 +33,7 @@ test('without an architecture folder the project offers to create the map, and a
   expect(await hasText(ui, /Architecture maps/)).toBe(true)
   expect(await hasText(ui, /\+ create map/)).toBe(true)
   await ui.press({ key: 'init:acme/app' })
-  expect(started(f).map(one => one.argv)).toEqual([['claude', '--bg', '-n', 'arch · app init', '--model', 'sonnet', '/h-architecture init, then publish']])
+  expect(started(f).map(one => one.argv)).toEqual([['claude', '--bg', '-n', 'desk · arch · app init', '--model', 'sonnet', '/h-architecture init, then publish']])
   expect(started(f)[0]!.cwd).toBe(REPO)
   await ui.unmount()
 })
@@ -123,7 +123,7 @@ test('the cursor PR card has clickable review, approve and link buttons', async 
   expect(all).toContain(card!.replace(/:review$/, ':approve'))
   expect(all).toContain(card!.replace(/:review$/, ':github'))
   await ui.press({ key: card! })
-  expect(started(f).at(-1)!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'review · app#12'])
+  expect(started(f).at(-1)!.argv.slice(0, 4)).toEqual(['claude', '--bg', '-n', 'desk · review · app#12'])
   await ui.unmount()
 })
 
@@ -140,7 +140,7 @@ test('merged rows carry an icon only, the header holds the key, and s syncs once
   expect(f.ran.some(one => one.argv.join(' ') === `git -C ${REPO} merge-base --is-ancestor sha8 synced`)).toBe(true)
   await ui.press({ key: 'sync' })
   expect(started(f)).toHaveLength(1)
-  expect(started(f)[0]).toEqual({ argv: ['claude', '--bg', '-n', 'arch · app sync', '--model', 'sonnet', '/h-architecture sync, then publish'], cwd: REPO })
+  expect(started(f)[0]).toEqual({ argv: ['claude', '--bg', '-n', 'desk · arch · app sync', '--model', 'sonnet', '/h-architecture sync, then publish'], cwd: REPO })
   await ui.press({ key: 'pr:acme/app#7' })
   expect(await ui.find({ type: 'Button', key: 'pr:acme/app#7:sync' } as never)).toBeUndefined()
   await ui.press({ key: 'pr:acme/app#8' })
@@ -164,7 +164,7 @@ test('approve needs a second press, review runs the code-review command, and lin
 
   await ui.press({ key: 'review' })
   const review = started(f).at(-1)!.argv
-  expect(review).toEqual(['claude', '--bg', '-n', 'review · app#12', '--model', 'sonnet', '/code-review https://github.com/acme/app/pull/12'])
+  expect(review).toEqual(['claude', '--bg', '-n', 'desk · review · app#12', '--model', 'sonnet', '/code-review https://github.com/acme/app/pull/12'])
   expect(review.join(' ')).not.toMatch(/--comment|--post/)
 
   for (const [key, url] of [

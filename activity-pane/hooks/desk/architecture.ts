@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { pathExists } from './agents'
 import { expandHome, homeDir } from './config'
 import type { ArchState, DeskPr, DeskRepo, NoteKind } from './types'
+import { deskName } from './ui'
 
 const GIT_TIMEOUT_MS = 20_000
 const CHECK_TIMEOUT_MS = 60_000
@@ -102,7 +103,7 @@ export async function mapUrl($: EngineInterface): Promise<string | null> {
 }
 
 function launchArgv(launch: string[], name: string, prompt: string): string[] {
-  return ['claude', '--bg', '-n', name, ...launch, prompt]
+  return ['claude', '--bg', '-n', deskName(name), ...launch, prompt]
 }
 
 export const syncArgv = (launch: string[], repoName: string): string[] => launchArgv(launch, `arch · ${repoName} sync`, '/h-architecture sync, then publish')
