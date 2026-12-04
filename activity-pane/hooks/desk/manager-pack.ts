@@ -13,6 +13,8 @@ export const MANAGER_GAP_MS = 10 * 60_000
 const MAX_ISSUES = 40
 const MAX_FILES = 30
 const MAX_TODOS = 20
+export const MAX_DIFF = 20_000
+const SECRET = /(api[_-]?key|secret|token|passw(or)?d|bearer|private[_-]?key|credential)\s*["']?\s*[:=]|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-|eyJ[A-Za-z0-9_-]{20,}\./i
 const LISTS = ['issues', 'prs', 'reviews', 'chats'] as const
 
 export type PrFile = { path: string; added: number; removed: number }
@@ -54,6 +56,30 @@ export async function prFiles($: EngineInterface, pr: DeskPr): Promise<PrFile[] 
   return files
 }
 
+export function cleanDiff(diff: string): string {
+  const clean = diff
+    .split('\n')
+    .map(line => (SECRET.test(line) ? `${line.slice(0, 1)}[line removed]` : line))
+    .join('\n')
+
+  return clean.length > MAX_DIFF ? `${clean.slice(0, MAX_DIFF)}\n[diff cut at 20 KB]` : clean
+}
+
+const diffCache = new Map<string, { head: string; diff: string }>()
+
+export async function prDiff($: EngineInterface, pr: DeskPr): Promise<string | null> {
+  if (!pr.head) return null
+  const key = `${pr.repo}#${pr.number}`
+  const cached = diffCache.get(key)
+  if (cached?.head === pr.head) return cached.diff
+  const raw = await gh($, ['pr', 'diff', String(pr.number), '-R', pr.repo])
+  if (raw === null) return cached?.diff ?? null
+  const diff = cleanDiff(raw)
+  diffCache.set(key, { head: pr.head, diff })
+
+  return diff
+}
+
 const posted = new Set<string>()
 
 export async function isPosted($: EngineInterface, agent: LinkedAgent, pr: DeskPr | undefined, logins: string[]): Promise<boolean> {
@@ -66,7 +92,8 @@ export async function isPosted($: EngineInterface, agent: LinkedAgent, pr: DeskP
   return isFound
 }
 
-export async function managerPack($: EngineInterface, project: DeskProject, model: ProjectModel, agents: LinkedAgent[], data: Pick<DeskData, 'me' | 'todos'>): Promise<ManagerPack> {
+export async function managerPack($: EngineInterface, project: DeskProject, model: ProjectModel, agents: LinkedAgent[], data: Pick<DeskData, 'me' | 'todos' | 'config'>): Promise<ManagerPack> {
+  const isDiffs = data.config !== null && 'config' in data.config && data.config.config.managerDiffs
   const mine = projectAgents(project, model, agents)
   const issues = [...model.groups.needs, ...model.groups.progress, ...model.groups.todo].slice(0, MAX_ISSUES)
   const own = new Set(model.openPrs)
@@ -77,8 +104,9 @@ export async function managerPack($: EngineInterface, project: DeskProject, mode
     prs: await Promise.all(
       [...model.openPrs, ...model.mentions].map(async pr => {
         const files = own.has(pr) ? await prFiles($, pr) : null
+        const diff = isDiffs && own.has(pr) && pr.mine ? await prDiff($, pr) : null
 
-        return { ref: `pr:${pr.repo}#${pr.number}`, title: pr.title, author: pr.author, base: pr.baseRefName ?? '', mine: pr.mine, asksMe: pr.asksMe, draft: pr.isDraft, review: pr.review, checks: pr.checks, ...(files && { files }) }
+        return { ref: `pr:${pr.repo}#${pr.number}`, title: pr.title, author: pr.author, base: pr.baseRefName ?? '', mine: pr.mine, asksMe: pr.asksMe, draft: pr.isDraft, review: pr.review, checks: pr.checks, ...(files && { files }), ...(diff && { diff }) }
       }),
     ),
     reviews: await Promise.all(

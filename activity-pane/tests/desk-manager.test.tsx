@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { DELTA_PROMPT, FULL_MS, isDue, managerRequest, packHash, parseSummary } from '../hooks/desk/manager'
-import { MANAGER_GAP_MS, packDelta } from '../hooks/desk/manager-pack'
+import { MANAGER_GAP_MS, MAX_DIFF, cleanDiff, packDelta } from '../hooks/desk/manager-pack'
 
 import { CONFIG_PATH, fakes, ghArgs, ghFake, hasText, issueJson, linearFake, mountLoaded, prJson, wait } from './desk-fakes'
 
@@ -176,5 +176,35 @@ test('the pack holds file paths and counts for my PRs, a posted review, its find
   expect(sent.reviews[0]).toMatchObject({ pr: 'pr:acme/app#9', important: 2, nit: 1, posted: true })
   expect(sent.todos).toEqual(['Write the release note'])
   expect(JSON.stringify(sent)).not.toContain('short_summary')
+  await ui.unmount()
+})
+
+test('cleanDiff removes secret-looking lines and cuts a diff over 20 KB', () => {
+  const diff = ['+const name = "ok"', '+API_KEY = "abc123"', '+token: ghp_abcdefghijklmnopqrstuvwxyz', '-password = x'].join('\n')
+  expect(cleanDiff(diff)).toBe(['+const name = "ok"', '+[line removed]', '+[line removed]', '-[line removed]'].join('\n'))
+  const long = cleanDiff(`+${'a'.repeat(MAX_DIFF + 50)}`)
+  expect(long.length).toBeLessThan(MAX_DIFF + 40)
+  expect(long).toContain('[diff cut at 20 KB]')
+})
+
+test('with Manager reads diffs on, only my own PR sends its cleaned diff, and Settings switches it off', async ($, on) => {
+  const { f, calls } = managerFakes(on, {})
+  f.files[CONFIG_PATH] = JSON.stringify({ ...JSON.parse(config()), managerDiffs: true })
+  const base = f.run
+  f.run = argv => {
+    const args = ghArgs(argv) ?? []
+    if (args[0] === 'pr' && args[1] === 'list' && args.includes('open') && !args.includes('--search')) return { exitCode: 0, stdout: JSON.stringify([prJson(9, { headRefOid: 'a1' }), prJson(10, { headRefOid: 'b2', author: { login: 'kim' } })]) }
+    if (args[0] === 'pr' && args[1] === 'diff') return { exitCode: 0, stdout: `+export const rows = 1\n+SECRET_TOKEN = "zzz"` }
+    return base(argv)
+  }
+  const ui = await mountLoaded($, f)
+  await wait(80)
+  const sent = JSON.parse(calls[0].prompt)
+  expect(sent.prs.find((one: any) => one.ref === 'pr:acme/app#9').diff).toBe('+export const rows = 1\n+[line removed]')
+  expect(sent.prs.find((one: any) => one.ref === 'pr:acme/app#10').diff).toBeUndefined()
+  expect(f.ran.filter(one => ghArgs(one.argv)?.[1] === 'diff').map(one => ghArgs(one.argv)?.[2])).toEqual(['9'])
+  await ui.press({ key: 'tab:settings' })
+  await ui.press({ key: 'manager-diffs' })
+  expect(JSON.parse(f.files[CONFIG_PATH]!).managerDiffs).toBe(false)
   await ui.unmount()
 })
