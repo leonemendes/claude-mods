@@ -4,6 +4,7 @@ import { age, clearStop, copyAttach, pressStop } from '../sessions'
 import { hover } from '../sessions'
 
 import { DESK_NOTE, agentChat, agentLogs, markdownRows, tablesAsLists } from './agents'
+import { hideDraft } from './page-scroll'
 import { loadDetail } from './refresh'
 import { slashList } from './slash'
 import { readDesk, setDesk } from './state'
@@ -187,7 +188,7 @@ const KEEPS_CHAT = /(^|:)(reply|review)$|^chat:|^slash:agent-reply:|^pr-review$/
 export async function disarm($: EngineInterface, e: UiPressArgument, next: (e: UiPressArgument) => Promise<UiPressResult>): Promise<UiPressResult> {
   const { confirm, reply, openDraft } = await readDesk($)
   if (reply !== null && !KEEPS_CHAT.test(e.element)) await closeChat($)
-  if (openDraft !== null && !e.element.startsWith('draft:')) await setDesk($, { openDraft: null })
+  if (openDraft !== null && !e.element.startsWith('draft:')) await hideDraft($)
   if (!ARMS.test(e.element)) {
     if (confirm !== null && ARMED.test(confirm)) await setDesk($, { confirm: null })
     await clearStop($)

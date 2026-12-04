@@ -381,3 +381,21 @@ test('a review draft shows as ready with the suggestion, opens in the card, and 
   expect('/home/u/.claude/cache/desk-reviews/acme__app__12.posted' in f.files).toBe(true)
   await ui.unmount()
 })
+
+test('hiding an open review draft scrolls the page back to where it was before the review opened', async ($, on) => {
+  const f = prFakes(on)
+  f.files['/home/u/.claude/cache/desk-reviews/acme__app__12.json'] = JSON.stringify({ body: 'Body.', comments: [{ path: 'a.ts', line: 1, body: 'c' }] })
+  const shift = async () => (await ui.findAll({ type: 'Box' } as never)).find((one: any) => one.props.position === 'relative' && one.props.top !== undefined)?.props.top
+  const scroll = (offset: number, by: number) => $.ui.scroll({ component: 'Pane', requestId: 'desk', offset, by, bodyRows: 10, contentRows: 80, origin: { kind: 'person' } } as never)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  await ui.press({ key: 'pr:acme/app#12' })
+  await scroll(0, 4)
+  expect(await shift()).toBe(-4)
+  await ui.press({ key: 'draft:acme/app#12' })
+  await scroll(4, 20)
+  expect(await shift()).toBe(-24)
+  await ui.press({ key: 'draft:acme/app#12:top' })
+  expect(await shift()).toBe(-4)
+  await ui.unmount()
+})

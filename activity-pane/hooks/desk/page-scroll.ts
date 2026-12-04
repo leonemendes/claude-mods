@@ -22,3 +22,13 @@ export async function pageScroll($: EngineInterface, e: UiScrollInput, next: (e:
 
   return {}
 }
+
+export async function openDraftAt($: EngineInterface, key: string): Promise<void> {
+  await setDesk($, { openDraft: key, draftReturn: pageOffset(await readDesk($)) })
+}
+
+export async function hideDraft($: EngineInterface): Promise<void> {
+  const state = await readDesk($)
+  if (state.openDraft === null) return
+  await setDesk($, { openDraft: null, page: { key: pageKey(state), offset: state.draftReturn } })
+}

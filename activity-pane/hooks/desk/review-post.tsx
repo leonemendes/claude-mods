@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { hover } from '../sessions'
 
 import { EVENTS, isStale } from './review-draft'
-import { setDesk } from './state'
+import { hideDraft, openDraftAt } from './page-scroll'
 import { COLOR, clip } from './ui'
 import type { DeskContext } from './ui'
 import type { DeskPr } from './types'
@@ -33,7 +33,7 @@ export function draftPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr, cha
       </Box>
       {isStale(draft, pr) && <Text color={COLOR.amber} backgroundColor={bg}>Reviewed an older commit: inline comments may show as outdated.</Text>}
       {isOpen && (
-        <Button key={`draft:${key}:top`} plain hover={hover(`draft:${key}:top`)} onPress={() => setDesk($, { openDraft: null })}>
+        <Button key={`draft:${key}:top`} plain hover={hover(`draft:${key}:top`)} onPress={() => hideDraft($)}>
           <Text color={COLOR.green} backgroundColor={bg}>▾ hide review</Text>
         </Button>
       )}
@@ -49,7 +49,7 @@ export function draftPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr, cha
         </Box>
       )}
       <Box flexDirection="row" gap={2} marginTop={isOpen ? 1 : 0}>
-        <Button key={`draft:${key}`} plain hover={hover(`draft:${key}`)} onPress={() => setDesk($, { openDraft: isOpen ? null : key })}>
+        <Button key={`draft:${key}`} plain hover={hover(`draft:${key}`)} onPress={() => (isOpen ? hideDraft($) : openDraftAt($, key))}>
           <Text color={COLOR.green} backgroundColor={bg}>{isOpen ? '▾ hide review' : '▸ view review'}</Text>
         </Button>
         {chat && (

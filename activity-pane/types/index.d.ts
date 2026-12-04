@@ -131,6 +131,7 @@ export type DeskUi = {
   isMergedOpen: boolean
   isTeamDraftsOpen: boolean
   openDraft: string | null
+  draftReturn: number
   logs: Record<string, string>
   chats: Record<string, ChatLine[]>
   chatScroll: number
