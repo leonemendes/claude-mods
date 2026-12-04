@@ -82,7 +82,7 @@ export function prSide($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action
 export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
   const { Box, Input, Text } = ctx.ui
   const note = ctx.state.note
-  if (note === null || note.key !== prKey(pr)) return undefined
+  if (!note || note.key !== prKey(pr)) return undefined
   const label = note.kind === 'request' ? 'Request changes · posted as your review' : 'Comment · posted as you'
 
   return (

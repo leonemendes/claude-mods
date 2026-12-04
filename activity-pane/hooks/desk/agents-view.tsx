@@ -33,7 +33,7 @@ async function sendReply($: EngineInterface, agent: LinkedAgent, text: string): 
 export function replyBox($: EngineInterface, ctx: DeskContext, agent: LinkedAgent) {
   const { Box, Input, Text } = ctx.ui
   const reply = ctx.state.reply
-  if (reply === null || reply.id !== agent.id) return undefined
+  if (!reply || reply.id !== agent.id) return undefined
 
   return (
     <Box flexDirection="column" marginTop={1}>

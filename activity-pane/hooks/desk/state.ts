@@ -24,16 +24,16 @@ export async function withBusy($: EngineInterface, name: string, work: () => Pro
   }
 }
 
-export function readDesk($: EngineInterface): Promise<DeskUi> {
-  return read($, desk)
+export async function readDesk($: EngineInterface): Promise<DeskUi> {
+  return { ...ui, ...(await read($, desk)) }
 }
 
 export function setDesk($: EngineInterface, patch: Partial<DeskUi>) {
-  return update($, desk, state => ({ ...state, ...patch }))
+  return update($, desk, state => ({ ...ui, ...state, ...patch }))
 }
 
-export function readData($: EngineInterface): Promise<DeskData> {
-  return read($, deskData)
+export async function readData($: EngineInterface): Promise<DeskData> {
+  return { ...data, ...(await read($, deskData)) }
 }
 
 export function setData($: EngineInterface, change: (data: DeskData) => DeskData) {
