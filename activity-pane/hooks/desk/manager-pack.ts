@@ -5,6 +5,7 @@ import { gh } from '../prs'
 import { agentFindings } from './agents'
 import { findReviewer, isReview } from './architecture'
 import { expandHome, homeDir } from './config'
+import { cleanLines, knowledgeForModel, readKnowledge } from './knowledge'
 import type { ProjectModel } from './model'
 import type { ChatReport, DeskData, DeskPr, DeskProject, LinkedAgent, ManagerPack, PackItem } from './types'
 
@@ -15,11 +16,10 @@ const MAX_FILES = 30
 const MAX_TODOS = 20
 const MAX_FIELD = 120
 export const MAX_DIFF = 20_000
-const SECRET = /(api[_-]?key|secret|token|passw(or)?d|bearer|private[_-]?key|credential)\s*["']?\s*[:=]|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-|eyJ[A-Za-z0-9_-]{20,}\./i
 const LISTS = ['issues', 'prs', 'reviews', 'chats'] as const
 
 export type PrFile = { path: string; added: number; removed: number }
-export type PackDelta = { changed: Partial<Record<(typeof LISTS)[number], PackItem[]>>; removed: string[]; todos?: string[] }
+export type PackDelta = { changed: Partial<Record<(typeof LISTS)[number], PackItem[]>>; removed: string[]; todos?: string[]; knowledge?: string }
 
 const short = (text: string | null): string => (text ?? '').slice(0, MAX_FIELD)
 
@@ -59,14 +59,7 @@ export async function prFiles($: EngineInterface, pr: DeskPr): Promise<PrFile[] 
   return files
 }
 
-export function cleanDiff(diff: string): string {
-  const clean = diff
-    .split('\n')
-    .map(line => (SECRET.test(line) ? `${line.slice(0, 1)}[line removed]` : line))
-    .join('\n')
-
-  return clean.length > MAX_DIFF ? `${clean.slice(0, MAX_DIFF)}\n[diff cut at 20 KB]` : clean
-}
+export const cleanDiff = (diff: string): string => cleanLines(diff, MAX_DIFF, '[diff cut at 20 KB]', 1)
 
 const diffCache = new Map<string, { head: string; diff: string }>()
 
@@ -101,7 +94,7 @@ export async function managerPack($: EngineInterface, project: DeskProject, mode
   const issues = [...model.groups.needs, ...model.groups.progress, ...model.groups.todo].slice(0, MAX_ISSUES)
   const own = new Set(model.openPrs)
 
-  return {
+  const pack: ManagerPack = {
     project: project.name,
     issues: issues.map(({ issue, group }) => ({ ref: `issue:${issue.key}`, title: issue.title, status: issue.status, group, assignee: issue.assignee })),
     prs: await Promise.all(
@@ -129,7 +122,10 @@ export async function managerPack($: EngineInterface, project: DeskProject, mode
       }),
     ),
     todos: (data.todos ?? []).filter(one => one.project === project.name && !one.isDone).slice(0, MAX_TODOS).map(one => one.text),
+    knowledge: '',
   }
+
+  return { ...pack, knowledge: knowledgeForModel(await readKnowledge($, project.name), packRefs(pack)) }
 }
 
 export const packSize = (pack: ManagerPack): number => LISTS.reduce((sum, list) => sum + pack[list].length, pack.todos.length)
@@ -149,5 +145,6 @@ export function packDelta(before: ManagerPack, after: ManagerPack): PackDelta {
     changed,
     removed: [...packRefs(before)].filter(ref => !now.has(ref)),
     ...(JSON.stringify(before.todos) !== JSON.stringify(after.todos) && { todos: after.todos }),
+    ...(before.knowledge !== after.knowledge && { knowledge: after.knowledge }),
   }
 }

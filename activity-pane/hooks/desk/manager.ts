@@ -2,6 +2,7 @@ import type { EngineInterface, ModelEffort } from 'claude-code'
 
 import { currentAgents } from './agents'
 import { FALLBACK, expandHome, homeDir } from './config'
+import { readKnowledge } from './knowledge'
 import { MANAGER_GAP_MS, managerPack, packDelta, packRefs, packSize } from './manager-pack'
 import { buildProject } from './model'
 import type { ProjectModel } from './model'
@@ -23,16 +24,18 @@ const ITEMS = { type: 'array', items: { type: 'object', additionalProperties: fa
 export const SUMMARY_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['objective', 'waiting', 'moving', 'blocked', 'next'],
-  properties: { objective: { type: 'string' }, waiting: ITEMS, moving: ITEMS, blocked: ITEMS, next: { type: 'array', items: { type: 'string' } } },
+  required: ['objective', 'waiting', 'moving', 'blocked', 'next', 'learned'],
+  properties: { objective: { type: 'string' }, waiting: ITEMS, moving: ITEMS, blocked: ITEMS, next: { type: 'array', items: { type: 'string' } }, learned: { type: 'array', items: { type: 'string' } } },
 }
 
 export const MANAGER_PROMPT = `You are the manager of one software project. Below is its state as JSON: Linear issues, open PRs (with changed files, and a diff when the user allowed it), local review results (posted:false means the review was not sent to GitHub), and the work chats of its agents with their own summaries.
 Answer with JSON only: {"objective": one line on what the project is shipping now, "waiting": items that wait on the user (a question, an unposted review, a PR that asks for their review), "moving": items in progress, "blocked": items that cannot move, "next": up to 3 short actions for the user}.
-Each item is {"ref": a ref copied from the input, "title": short, "why": one short line}. At most ${MAX_ITEMS} items per list. Use only refs from the input; never invent work.`
+Each item is {"ref": a ref copied from the input, "title": short, "why": one short line}. At most ${MAX_ITEMS} items per list. Use only refs from the input; never invent work.
+"knowledge" is the user's own notes on this project: focus, decisions, things not to do, comments on items by ref, and a glossary. Follow it over your own reading of titles; never put work the user ruled out in the objective or in next.
+Also return "learned": up to 3 short facts from the input worth keeping in that knowledge (a decision, a chosen tool, a rule) that it does not already hold, or [].`
 
 export const DELTA_PROMPT = `${MANAGER_PROMPT}
-This time the input is {"previous": your last summary, "changed": only the items that changed since, "removed": refs that are gone, "todos": the open todos if they changed}. Return the whole updated summary: keep what still holds, update what changed, drop removed refs.`
+This time the input is {"previous": your last summary, "changed": only the items that changed since, "removed": refs that are gone, "todos": the open todos if they changed, "knowledge": the user's notes if they changed}. Return the whole updated summary: keep what still holds, update what changed, drop removed refs.`
 
 export function managerRequest(pack: ManagerPack, entry: ManagerEntry | undefined, now: number, isForced: boolean): { system: string; prompt: string; isFull: boolean } {
   const isFull = isForced || !entry?.summary || !entry.pack || entry.fullAt === undefined || now - entry.fullAt >= FULL_MS
@@ -62,6 +65,7 @@ export function parseSummary(text: string, known: Set<string>): ManagerSummary |
     moving: items(raw.moving, refs),
     blocked: items(raw.blocked, refs),
     next: (Array.isArray(raw.next) ? raw.next : []).filter((one): one is string => typeof one === 'string').slice(0, 3),
+    learned: (Array.isArray(raw.learned) ? raw.learned : []).filter((one): one is string => typeof one === 'string' && one.trim() !== '').slice(0, 3),
   }
 }
 
@@ -111,13 +115,20 @@ export async function runManager($: EngineInterface, project: DeskProject, pack:
 
 export async function updateManagers($: EngineInterface, projects: DeskProject[], models: Record<string, ProjectModel>, agents: LinkedAgent[], data: DeskData, runs: Partial<Record<string, RunSetting>>) {
   const stored = await readManager($)
-  await setData($, data => ({ ...data, manager: stored }))
+  const knowledge = Object.fromEntries(await Promise.all(projects.map(async project => [project.name, await readKnowledge($, project.name)] as const)))
+  await setData($, data => ({ ...data, manager: stored, knowledge }))
   for (const project of projects) {
     const pack = await managerPack($, project, models[project.name]!, agents, data)
     if (packSize(pack) === 0) continue
     const hash = packHash(JSON.stringify(pack))
     if (isDue(stored[project.name], hash, Date.now())) void runManager($, project, pack, runs.manager, hash, false)
   }
+}
+
+export async function dropLearned($: EngineInterface, name: string, fact: string) {
+  const entry = (await readManager($))[name]
+  if (!entry?.summary) return
+  await saveEntry($, name, { ...entry, summary: { ...entry.summary, learned: (entry.summary.learned ?? []).filter(one => one !== fact) } })
 }
 
 export const isManaging = (name: string): boolean => running.has(name)

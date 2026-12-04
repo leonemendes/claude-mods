@@ -3,7 +3,10 @@ import type { EngineInterface } from 'claude-code'
 import { wrapCell } from '../blocks'
 import { hover } from '../sessions'
 
+import { cursorId } from './card'
 import type { Entry, Tab } from './card'
+import { FOCUS_REF } from './knowledge-actions'
+import { commentLine, focusLine, learnedSection, noteBox, toggleNote } from './knowledge-view'
 import { isManaging, runManagerNow } from './manager'
 import { setDesk } from './state'
 import { COLOR, ageText } from './ui'
@@ -42,6 +45,8 @@ export function managerTab($: EngineInterface, ctx: DeskContext): Tab {
         <Text color={COLOR.text}>{wrapped(item.title, ctx.width, '  ')}</Text>
       </Button>
       <Text color={COLOR.dim}>{`  ${wrapped(item.why, ctx.width, '  ')}`}</Text>
+      {commentLine(ctx, item.ref)}
+      {noteBox($, ctx, item.ref)}
     </Box>
   )
 
@@ -61,6 +66,7 @@ export function managerTab($: EngineInterface, ctx: DeskContext): Tab {
       ) : (
         <Box flexDirection="column">
           <Text bold color={COLOR.text}>{wrapped(summary.objective, ctx.width, '')}</Text>
+          <Box marginTop={1}>{focusLine($, ctx)}</Box>
           {SECTIONS.filter(([id]) => summary[id].length > 0).map(([id, label, color, mark]) => (
             <Box flexDirection="column" marginTop={1}>
               <Text bold color={color}>{`${label} · ${summary[id].length}`}</Text>
@@ -75,10 +81,21 @@ export function managerTab($: EngineInterface, ctx: DeskContext): Tab {
               ))}
             </Box>
           )}
+          {learnedSection($, ctx, summary.learned ?? [])}
         </Box>
       )}
     </Box>
   )
 
-  return { body, entries, extra: [{ id: 'mgr-refresh-key', hotkey: 'y', label: 'update', onPress: () => runManagerNow($, ctx.project.name) }] }
+  const current = cursorId(entries, ctx.state.cursor)
+
+  return {
+    body,
+    entries,
+    extra: [
+      { id: 'mgr-refresh-key', hotkey: 'y', label: 'update', onPress: () => runManagerNow($, ctx.project.name) },
+      ...(current ? [{ id: 'mgr-comment', hotkey: 'm', label: 'comment', onPress: () => toggleNote($, ctx, current.slice(4)) }] : []),
+      { id: 'mgr-focus-key', hotkey: 'f', label: 'focus', onPress: () => toggleNote($, ctx, FOCUS_REF) },
+    ],
+  }
 }
