@@ -85,7 +85,7 @@ export function detail($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
 export function prSide($: EngineInterface, ctx: DeskContext, pr: DeskPr): Action[] {
   const key = prKey(pr)
   const isMerging = ctx.state.confirm === `merge:${key}`
-  const open = (kind: NoteKind) => () => setDesk($, { note: ctx.state.note?.key === key && ctx.state.note.kind === kind ? null : { key, kind, text: '' } })
+  const open = (kind: NoteKind) => () => setDesk($, { note: ctx.state.note?.key === key && ctx.state.note.kind === kind ? null : { key, kind, text: '', openedAt: Date.now() } })
 
   const merge: Action = { id: 'merge', label: isMerging ? 'Merge? press again' : 'Merge', kind: 'outline', color: isMerging ? COLOR.amber : COLOR.purple, onPress: () => pressMerge($, pr) }
   if (ctx.drafts[key]) return [merge]
@@ -102,6 +102,7 @@ export function noteBox($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
   const note = ctx.state.note
   if (!note || note.key !== prKey(pr)) return undefined
   if (note.kind !== 'review' && ctx.drafts[note.key]) return undefined
+  if (note.kind !== 'review' && (note.openedAt ?? 0) < (ctx.sent[note.key]?.at ?? 0)) return undefined
   const draft = note.kind === 'review' ? undefined : ctx.drafts[note.key]
   const what = note.kind === 'request' ? 'Request changes' : 'Comment'
   const label =

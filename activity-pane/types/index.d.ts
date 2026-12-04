@@ -124,7 +124,7 @@ export type DeskUi = {
   cursor: string | null
   confirm: string | null
   draft: { key: string; text: string } | null
-  note: { key: string; kind: NoteKind; text: string } | null
+  note: { key: string; kind: NoteKind; text: string; openedAt?: number } | null
   reply: { id: string; text: string } | null
   repo: number
   folded: string[]

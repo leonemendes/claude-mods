@@ -428,3 +428,17 @@ test('This chat shows each of its PRs with a GitHub and a Graphite link', async 
   expect(opened).toEqual(['https://github.com/acme/app/pull/7', 'https://app.graphite.com/github/pr/acme/app/7'])
   await ui.unmount()
 })
+
+test('a Request changes box opened before the review was posted does not come back after the post', async ($, on) => {
+  const f = prFakes(on)
+  const ui = await mountLoaded($, f)
+  await ui.press({ key: 'tab:prs' })
+  await ui.press({ key: 'pr:acme/app#12:request' })
+  expect(await hasText(ui, /Request changes · not sent yet/)).toBe(true)
+  f.files['/home/u/.claude/cache/desk-reviews/acme__app__12.sent'] = JSON.stringify({ event: 'REQUEST_CHANGES', at: Date.now() + 60_000, comments: 3 })
+  await ui.press({ key: 'tab:issues' })
+  await ui.press({ key: 'tab:prs' })
+  expect(await hasText(ui, /✓ Your review is posted/)).toBe(true)
+  expect(await hasText(ui, /not sent yet/)).toBe(false)
+  await ui.unmount()
+})
