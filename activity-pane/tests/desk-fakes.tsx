@@ -23,6 +23,7 @@ export const CONFIG = JSON.stringify({
 
 type Ran = { exitCode: number; stdout: string; stderr: string; isStdoutTruncated: false; isStderrTruncated: false }
 export type Fakes = {
+  hostOffsets?: number[]
   toasts?: string[]
   files: Record<string, string>
   run: (argv: string[], cwd?: string) => Partial<Ran> | undefined
@@ -72,6 +73,7 @@ export function fakes(on: any, init: Partial<Fakes> = {}): Fakes {
     if (names.length === 0) throw new Error('ENOENT')
     return { value: names.map(name => ({ name, kind: 'file' })) }
   })
+  on('ui.scroll', (_: unknown, e: any) => ((f.hostOffsets = [...(f.hostOffsets ?? []), e.offset ?? -1]), { value: {} }))
   on('fs.exists', (_: unknown, e: any) => ({ value: e.path in f.files }))
   on('fs.remove', (_: unknown, e: any) => (delete f.files[e.path], { value: undefined }))
   on('fs.rename',(_: unknown, e: any) => ((f.files[e.to] = f.files[e.from]!), delete f.files[e.from], { value: undefined }))

@@ -351,7 +351,7 @@ test('a wheel tick in the docked pane moves only the content: the tab bar and ke
   await wait(60)
   await ui.press({ key: 'tab:manager' })
   const result = await $.ui.scroll({ component: 'Pane', requestId: 'desk', offset: 4, by: 4, bodyRows: 30, contentRows: 60, origin: { kind: 'person' } })
-  expect(result).toEqual({})
+  expect(f.hostOffsets?.at(-1)).toBe(0)
   expect(await shift(ui)).toBe(-4)
   expect(await hasText(ui, /OBJECTIVE/)).toBe(true)
   expect(await ui.find({ key: 'tab:manager' })).toBeDefined()

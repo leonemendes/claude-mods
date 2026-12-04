@@ -3,6 +3,8 @@ import type { EngineInterface, UiScrollInput, UiScrollResult } from 'claude-code
 import { readDesk, setDesk } from './state'
 import type { DeskUi } from './types'
 
+export const DESK_PANE = 'desk'
+
 let isPaged = false
 
 export const setPaged = (on: boolean): void => {
@@ -20,7 +22,7 @@ export async function pageScroll($: EngineInterface, e: UiScrollInput, next: (e:
   const state = await readDesk($)
   await setDesk($, { page: { key: pageKey(state), offset: clampOffset(pageOffset(state), e.by, e.contentRows, e.bodyRows) } })
 
-  return {}
+  return next({ ...e, offset: 0 })
 }
 
 export async function openDraftAt($: EngineInterface, key: string): Promise<void> {
@@ -31,4 +33,5 @@ export async function hideDraft($: EngineInterface): Promise<void> {
   const state = await readDesk($)
   if (state.openDraft === null) return
   await setDesk($, { openDraft: null, page: { key: pageKey(state), offset: state.draftReturn } })
+  await $.ui.scroll({ to: 'start', in: DESK_PANE }).catch(() => undefined)
 }
