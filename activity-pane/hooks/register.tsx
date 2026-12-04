@@ -13,6 +13,7 @@ import { refreshDesk, REFRESH_MS } from './desk/refresh'
 import { readNeeds } from './desk/state'
 import { deskPane } from './desk/view'
 import { chatScroll, disarm } from './desk/agents-view'
+import { pageScroll } from './desk/page-scroll'
 import { replyIcon } from './icon'
 import { closeOthers, hover, popupClosed, sessions, startSessions, titled, withRowButtons, yieldToOtherPane } from './sessions'
 import { branchPrUrl, fetchStatus, lineCounts, openUrl, statusColor } from './prs'
@@ -381,7 +382,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: DESK_PANE }, ($, e) => deskPane($, e))
-  on('ui.scroll', { component: 'Pane', requestId: DESK_PANE }, ($, e, next) => chatScroll($, e, next))
+  on('ui.scroll', { component: 'Pane', requestId: DESK_PANE }, ($, e, next) => chatScroll($, e, inner => pageScroll($, inner, next)))
   on('ui.press', { plugin: 'activity-pane' }, ($, e, next) => disarm($, e, next))
 
   on('ui.open', async ($, e, next) => {

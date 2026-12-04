@@ -118,8 +118,7 @@ export function card(ctx: DeskContext, one: Card, isCursor: boolean, onPress: ()
   )
 }
 
-export function keyLine($: EngineInterface, ctx: DeskContext, entries: Entry[], current: string | undefined, extra: KeyDef[], onNext: () => unknown, onTab: () => unknown) {
-  const { Box, Button, Text } = ctx.ui
+export function keyDefs($: EngineInterface, entries: Entry[], current: string | undefined, extra: KeyDef[], onNext: () => unknown, onTab: () => unknown): KeyDef[] {
   const at = Math.max(0, entries.findIndex(one => one.id === current))
   const step = (by: number) => () => setDesk($, { cursor: entries[(at + by + entries.length) % entries.length]!.id })
   const move: KeyDef[] =
@@ -130,7 +129,28 @@ export function keyLine($: EngineInterface, ctx: DeskContext, entries: Entry[], 
           { id: 'up', hotkey: 'u', label: '↑', onPress: step(-1) },
           { id: 'open-row', hotkey: 'o', label: 'open', onPress: () => entries[at]!.open() },
         ]
-  const defs: KeyDef[] = [...move, { id: 'next-tab', hotkey: ']', label: 'tab', onPress: onTab }, { id: 'next-project', hotkey: 'n', label: 'project', onPress: onNext }, ...extra]
+
+  return [...move, { id: 'next-tab', hotkey: ']', label: 'tab', onPress: onTab }, { id: 'next-project', hotkey: 'n', label: 'project', onPress: onNext }, ...extra]
+}
+
+export function keyRows(defs: KeyDef[], width: number): number {
+  let rows = 1
+  let used = -2
+  for (const one of defs) {
+    const size = [...`${one.hotkey}: ${one.label}`].length
+    if (used + 2 + size > width && used > 0) {
+      rows += 1
+      used = size
+    } else {
+      used += 2 + size
+    }
+  }
+
+  return rows
+}
+
+export function keyLine(ctx: DeskContext, defs: KeyDef[]) {
+  const { Box, Button, Text } = ctx.ui
 
   return (
     <Box flexDirection="row" columnGap={2} flexWrap="wrap">
