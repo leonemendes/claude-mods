@@ -33,6 +33,11 @@ export function draftPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr, cha
       </Box>
       {isStale(draft, pr) && <Text color={COLOR.amber} backgroundColor={bg}>Reviewed an older commit: inline comments may show as outdated.</Text>}
       {isOpen && (
+        <Button key={`draft:${key}:top`} plain hover={hover(`draft:${key}:top`)} onPress={() => setDesk($, { openDraft: null })}>
+          <Text color={COLOR.green} backgroundColor={bg}>▾ hide review</Text>
+        </Button>
+      )}
+      {isOpen && (
         <Box flexDirection="column" marginTop={1}>
           <Markdown text={draft.body} />
           {draft.comments.map(one => (
