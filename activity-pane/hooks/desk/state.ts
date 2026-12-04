@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import type { DeskData, DeskUi } from './types'
 
 const ui: DeskUi = { project: null, tab: 'issues', selected: null, cursor: null, confirm: null, draft: null, note: null, reply: null, repo: 0, isBacklogOpen: false, isMergedOpen: false, logs: {}, chats: {}, chatScroll: 0, picker: null, newAgent: null, todoDraft: '', isProjectTodosShown: false, chatFile: null, groupBy: 'status', isClassifying: false, classifyError: null }
-const data: DeskData = { config: null, todos: null, linearAt: null, repos: {}, issues: {}, details: {}, me: { logins: [], email: null }, map: null, subjects: {}, at: null, isLoading: false }
+const data: DeskData = { config: null, todos: null, linearAt: null, repos: {}, issues: {}, details: {}, me: { logins: [], email: null }, map: null, subjects: {}, manager: {}, at: null, isLoading: false }
 
 const desk = atom({ plugin: 'activity-pane', key: 'desk' } as const, ui)
 const deskData = atom({ plugin: 'activity-pane', key: 'deskData' } as const, data)

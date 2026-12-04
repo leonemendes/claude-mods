@@ -2,7 +2,7 @@ import type { Agent } from '../../types'
 
 export type DeskRepo = { slug: string; path: string }
 export type DeskProject = { name: string; repos: DeskRepo[]; linear: string[] }
-export type RunKind = 'review' | 'act' | 'sync' | 'classify'
+export type RunKind = 'review' | 'act' | 'sync' | 'classify' | 'manager'
 export type RunSetting = { model?: string; effort?: string }
 export type DeskConfig = { projects: DeskProject[]; launch: string[]; runs: Partial<Record<RunKind, RunSetting>> }
 export type ConfigResult = { config: DeskConfig } | { error: string }
@@ -50,6 +50,11 @@ export type Todo = { id: string; text: string; project: string | null; isDone: b
 export type ReviewFinding = { severity: string; text: string }
 export type ChatLine = { role: 'you' | 'agent'; text: string; isQueued?: boolean }
 
+export type ManagerItem = { ref: string; title: string; why: string }
+export type ManagerSummary = { objective: string; waiting: ManagerItem[]; moving: ManagerItem[]; blocked: ManagerItem[]; next: string[] }
+export type ManagerEntry = { hash: string; at: number; summary: ManagerSummary | null; error: string | null }
+export type ChatReport = { sessionId: string; name: string; at: number; goal: string; done: string; now: string; waiting: string }
+
 export type LinkedAgent = Agent & { issue: string | null; needs: string | null; detail: string | null; tokens: number | null }
 
 export type RepoData = { open: DeskPr[]; merged: DeskPr[]; mentions: DeskPr[]; arch: Record<number, ArchState> | null; main: string | null; error: string | null }
@@ -64,13 +69,14 @@ export type DeskData = {
   me: { logins: string[]; email: string | null }
   map: string | null
   subjects: Record<string, string>
+  manager: Record<string, ManagerEntry>
   at: number | null
   isLoading: boolean
 }
 
 export type DeskUi = {
   project: string | null
-  tab: 'issues' | 'prs' | 'agents' | 'todos' | 'all-todos' | 'this-chat' | 'chat-compass' | 'settings'
+  tab: 'issues' | 'prs' | 'agents' | 'todos' | 'manager' | 'all-todos' | 'this-chat' | 'chat-compass' | 'settings'
   selected: string | null
   cursor: string | null
   confirm: string | null

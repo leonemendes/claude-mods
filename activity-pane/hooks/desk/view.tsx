@@ -11,6 +11,7 @@ import { slashCommands } from './slash'
 import { keyLine } from './card'
 import type { KeyDef, Tab } from './card'
 import { CONFIG_FILE, layoutFor } from './config'
+import { managerTab, waitingCount } from './manager-view'
 import { settingsTab } from './settings'
 import { loadTodos, openCount, todosTab } from './todos'
 import { compassView, loadThisChat, thisChatTab } from './this-chat'
@@ -28,7 +29,7 @@ import type { DeskData, DeskProject, DeskUi } from './types'
 
 const SIDE = 20
 const GUTTER = 2
-const TABS = ['issues', 'prs', 'agents', 'todos'] as const
+const TABS = ['issues', 'prs', 'agents', 'todos', 'manager'] as const
 const CHAT_TABS = [
   ['this-chat', 'Overview'],
   ['chat-compass', '◎ Compass'],
@@ -110,21 +111,26 @@ function columnFooter($: EngineInterface, ctx: DeskContext) {
 function tabBar($: EngineInterface, ctx: DeskContext) {
   const { ui, state, model } = ctx
   const { Box, Button, Text } = ui
-  const counts = { issues: model.issueCount, prs: model.watched.length + model.mentions.length, agents: model.agents.length + ctx.unlinked.length, todos: openCount(ctx.data.todos, ctx.project.name) }
-  const names = { issues: 'Issues', prs: 'PRs', agents: 'Agents', todos: 'Todos' }
+  const counts = { issues: model.issueCount, prs: model.watched.length + model.mentions.length, agents: model.agents.length + ctx.unlinked.length, todos: openCount(ctx.data.todos, ctx.project.name), manager: null }
+  const names = { issues: 'Issues', prs: 'PRs', agents: 'Agents', todos: 'Todos', manager: 'Manager' }
+  const waiting = waitingCount(ctx)
+  const labels = TABS.map(id => `${counts[id] === null ? names[id] : `${names[id]} ${counts[id]}`}${id === 'prs' && model.review.length > 0 ? ' ●' : ''}${id === 'manager' && waiting > 0 ? ` ${waiting} ●` : ''}`)
+  const isClassifyShown = labels.join('  ').length + `  Classify  by ${state.groupBy}`.length < ctx.width
 
   return (
     <Box flexDirection="row" gap={2}>
       {TABS.map(id => (
         <Button key={`tab:${id}`} plain hover={hover(`tab:${id}`)} onPress={() => setDesk($, { tab: id, selected: null, cursor: null, confirm: null })}>
           <Text bold={id === state.tab} color={id === state.tab ? COLOR.blue : COLOR.dim}>
-            {`${names[id]} ${counts[id]}`}
+            {counts[id] === null ? names[id] : `${names[id]} ${counts[id]}`}
             {id === 'prs' && model.review.length > 0 && <Text color={COLOR.amber}>{' ●'}</Text>}
+            {id === 'manager' && waiting > 0 && <Text color={COLOR.amber}>{` ${waiting} ●`}</Text>}
           </Text>
         </Button>
       ))}
       <Box flexGrow={1} />
       {(state.tab === 'issues' || state.tab === 'prs') &&
+        isClassifyShown &&
         (state.isClassifying ? (
           <Text color={COLOR.dim}>classifying…</Text>
         ) : (
@@ -177,6 +183,7 @@ function content($: EngineInterface, ctx: DeskContext, thisChat: ThisChat | null
   if (ctx.state.tab === 'issues') return issuesTab($, ctx)
   if (ctx.state.tab === 'prs') return prsTab($, ctx)
   if (ctx.state.tab === 'settings') return settingsTab($, ctx)
+  if (ctx.state.tab === 'manager') return managerTab($, ctx)
   if (ctx.state.tab === 'todos' || ctx.state.tab === 'all-todos') return todosTab($, ctx, ctx.state.tab === 'all-todos')
 
   return agentsTab($, ctx)

@@ -90,7 +90,7 @@ function cells(line: string): string[] {
     )
 }
 
-function wrapCell(text: string, width: number): string[] {
+export function wrapCell(text: string, width: number): string[] {
   const out: string[] = []
   let line = ''
   for (const word of text.split(/\s+/).filter(Boolean)) {
