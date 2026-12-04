@@ -11,6 +11,7 @@ import { slashCommands } from './slash'
 import { keyLine } from './card'
 import type { KeyDef, Tab } from './card'
 import { CONFIG_FILE, layoutFor } from './config'
+import { managerTab, waitingCount } from './manager-view'
 import { settingsTab } from './settings'
 import { loadTodos, openCount, todosTab } from './todos'
 import { compassView, loadThisChat, thisChatTab } from './this-chat'
@@ -28,7 +29,7 @@ import type { DeskData, DeskProject, DeskUi } from './types'
 
 const SIDE = 20
 const GUTTER = 2
-const TABS = ['issues', 'prs', 'agents', 'todos'] as const
+const TABS = ['issues', 'prs', 'agents', 'todos', 'manager'] as const
 const CHAT_TABS = [
   ['this-chat', 'Overview'],
   ['chat-compass', '◎ Compass'],
@@ -54,7 +55,7 @@ function projectsColumn($: EngineInterface, ctx: { ui: Ui; data: DeskData; state
         const background = isActive ? COLOR.selected : undefined
 
         return (
-          <Button key={`project:${one.name}`} plain hover={hover(`project:${one.name}`)} onPress={() => setDesk($, { project: one.name, ...(ctx.state.tab === 'all-todos' || ctx.state.tab === 'this-chat' || ctx.state.tab === 'chat-compass' || ctx.state.tab === 'settings' ? { tab: 'issues' as const } : {}), selected: null, cursor: null, confirm: null })}>
+          <Button key={`project:${one.name}`} plain hover={hover(`project:${one.name}`)} onPress={() => setDesk($, { project: one.name, ...(ctx.state.tab === 'all-todos' || ctx.state.tab === 'this-chat' || ctx.state.tab === 'chat-compass' || ctx.state.tab === 'settings' ? { tab: 'issues' as const } : {}), selected: null, cursor: null, confirm: null, returnTab: null })}>
             <Text backgroundColor={background} color={COLOR.blue}>{isActive ? '▌' : ' '}</Text>
             <Text backgroundColor={background} bold={isActive}>{` ${clip(one.name, room).padEnd(room)} `}</Text>
             <Text backgroundColor={background} color={model.needs > 0 ? COLOR.amber : COLOR.dim}>{count}</Text>
@@ -110,21 +111,26 @@ function columnFooter($: EngineInterface, ctx: DeskContext) {
 function tabBar($: EngineInterface, ctx: DeskContext) {
   const { ui, state, model } = ctx
   const { Box, Button, Text } = ui
-  const counts = { issues: model.issueCount, prs: model.watched.length + model.mentions.length, agents: model.agents.length + ctx.unlinked.length, todos: openCount(ctx.data.todos, ctx.project.name) }
-  const names = { issues: 'Issues', prs: 'PRs', agents: 'Agents', todos: 'Todos' }
+  const counts = { issues: model.issueCount, prs: model.watched.length + model.mentions.length, agents: model.agents.length + ctx.unlinked.length, todos: openCount(ctx.data.todos, ctx.project.name), manager: null }
+  const names = { issues: 'Issues', prs: 'PRs', agents: 'Agents', todos: 'Todos', manager: 'Manager' }
+  const waiting = waitingCount(ctx)
+  const labels = TABS.map(id => `${counts[id] === null ? names[id] : `${names[id]} ${counts[id]}`}${id === 'prs' && model.review.length > 0 ? ' ●' : ''}${id === 'manager' && waiting > 0 ? ` ${waiting} ●` : ''}`)
+  const isClassifyShown = labels.join('  ').length + `  Classify  by ${state.groupBy}`.length < ctx.width
 
   return (
     <Box flexDirection="row" gap={2}>
       {TABS.map(id => (
-        <Button key={`tab:${id}`} plain hover={hover(`tab:${id}`)} onPress={() => setDesk($, { tab: id, selected: null, cursor: null, confirm: null })}>
+        <Button key={`tab:${id}`} plain hover={hover(`tab:${id}`)} onPress={() => setDesk($, { tab: id, selected: null, cursor: null, confirm: null, returnTab: null })}>
           <Text bold={id === state.tab} color={id === state.tab ? COLOR.blue : COLOR.dim}>
-            {`${names[id]} ${counts[id]}`}
+            {counts[id] === null ? names[id] : `${names[id]} ${counts[id]}`}
             {id === 'prs' && model.review.length > 0 && <Text color={COLOR.amber}>{' ●'}</Text>}
+            {id === 'manager' && waiting > 0 && <Text color={COLOR.amber}>{` ${waiting} ●`}</Text>}
           </Text>
         </Button>
       ))}
       <Box flexGrow={1} />
       {(state.tab === 'issues' || state.tab === 'prs') &&
+        isClassifyShown &&
         (state.isClassifying ? (
           <Text color={COLOR.dim}>classifying…</Text>
         ) : (
@@ -177,6 +183,7 @@ function content($: EngineInterface, ctx: DeskContext, thisChat: ThisChat | null
   if (ctx.state.tab === 'issues') return issuesTab($, ctx)
   if (ctx.state.tab === 'prs') return prsTab($, ctx)
   if (ctx.state.tab === 'settings') return settingsTab($, ctx)
+  if (ctx.state.tab === 'manager') return managerTab($, ctx)
   if (ctx.state.tab === 'todos' || ctx.state.tab === 'all-todos') return todosTab($, ctx, ctx.state.tab === 'all-todos')
 
   return agentsTab($, ctx)
@@ -225,10 +232,11 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
       now: Date.now(),
       width: mainWidth,
     } satisfies DeskContext)
-  const next = () => setDesk($, { project: projects[(projects.indexOf(current ?? projects[0]!) + 1) % projects.length]!.name, selected: null, cursor: null, confirm: null })
-  const cycle = () => setDesk($, { tab: TABS[(TABS.indexOf(state.tab as (typeof TABS)[number]) + 1) % TABS.length]!, selected: null, cursor: null, confirm: null })
-  const back = state.selected !== null || (layout === 'drill' && current !== null)
-  const onBack = () => (state.confirm !== null ? setDesk($, { confirm: null }) : state.selected !== null ? setDesk($, { selected: null }) : setDesk($, { project: null, ...(isGlobalPage ? { tab: 'issues' as const } : {}) }))
+  const next = () => setDesk($, { project: projects[(projects.indexOf(current ?? projects[0]!) + 1) % projects.length]!.name, selected: null, cursor: null, confirm: null, returnTab: null })
+  const cycle = () => setDesk($, { tab: TABS[(TABS.indexOf(state.tab as (typeof TABS)[number]) + 1) % TABS.length]!, selected: null, cursor: null, confirm: null, returnTab: null })
+  const isReturn = state.returnTab !== null && state.tab !== state.returnTab
+  const back = isReturn || state.selected !== null || (layout === 'drill' && current !== null)
+  const onBack = () => (state.confirm !== null ? setDesk($, { confirm: null }) : isReturn ? setDesk($, { tab: state.returnTab!, selected: null, cursor: null, returnTab: null }) : state.selected !== null ? setDesk($, { selected: null }) : setDesk($, { project: null, ...(isGlobalPage ? { tab: 'issues' as const } : {}) }))
   const out = ctx && content($, ctx, state.tab === 'this-chat' ? await loadThisChat($) : null, state.tab === 'chat-compass' ? await compassView($, mainWidth) : null)
   const isList = state.selected === null
   const below = layout === 'columns' && ctx ? columnFooter($, ctx) : null
@@ -238,12 +246,12 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const fill = isPinned ? Math.max(0, (e.props.scroll?.bodyRows ?? 0) - 1) : undefined
   const features = (
     <Box flexDirection="column">
-      <Button key="tab:all-todos" plain hover={hover('tab:all-todos')} onPress={() => setDesk($, { tab: state.tab === 'all-todos' ? 'issues' : 'all-todos', selected: null, cursor: null, confirm: null })}>
+      <Button key="tab:all-todos" plain hover={hover('tab:all-todos')} onPress={() => setDesk($, { tab: state.tab === 'all-todos' ? 'issues' : 'all-todos', selected: null, cursor: null, confirm: null, returnTab: null })}>
         <Text bold={state.tab === 'all-todos'} color={state.tab === 'all-todos' ? COLOR.blue : COLOR.dim}>
           {`   ☐ Todos ${openCount(data.todos, null)}`}
         </Text>
       </Button>
-      <Button key="tab:this-chat" plain hover={hover('tab:this-chat')} onPress={() => setDesk($, { tab: isChatPage ? 'issues' : 'this-chat', selected: null, cursor: null, confirm: null, picker: null })}>
+      <Button key="tab:this-chat" plain hover={hover('tab:this-chat')} onPress={() => setDesk($, { tab: isChatPage ? 'issues' : 'this-chat', selected: null, cursor: null, confirm: null, picker: null, returnTab: null })}>
         <Text bold={isChatPage} color={isChatPage ? COLOR.blue : COLOR.dim}>
           {'   ◎ This chat'}
         </Text>
@@ -251,7 +259,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
     </Box>
   )
   const settingsButton = (
-    <Button key="tab:settings" plain hover={hover('tab:settings')} onPress={() => setDesk($, { tab: state.tab === 'settings' ? 'issues' : 'settings', selected: null, cursor: null, confirm: null })}>
+    <Button key="tab:settings" plain hover={hover('tab:settings')} onPress={() => setDesk($, { tab: state.tab === 'settings' ? 'issues' : 'settings', selected: null, cursor: null, confirm: null, returnTab: null })}>
       <Text bold={state.tab === 'settings'} color={state.tab === 'settings' ? COLOR.blue : COLOR.dim}>
         {'⚙ Settings'}
       </Text>
@@ -259,7 +267,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   )
   const main = ctx && out && (
     <Box flexDirection="column" width={mainWidth} flexShrink={0} flexGrow={1}>
-      {back && <Button key="back" plain hotkey="b" hover={hover('back')} label={`◂ ${state.selected !== null ? current!.name : 'Projects'}`} onPress={onBack} />}
+      {back && <Button key="back" plain hotkey="b" hover={hover('back')} label={`◂ ${isReturn ? 'Manager' : state.selected !== null ? current!.name : 'Projects'}`} onPress={onBack} />}
       {isList && !isGlobalPage && tabBar($, ctx)}
       {isList && !isGlobalPage && <Text color={COLOR.border}>{'─'.repeat(mainWidth)}</Text>}
       {state.classifyError !== null && <Text color={COLOR.red}>{clip(state.classifyError, mainWidth)}</Text>}
