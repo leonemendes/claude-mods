@@ -8,7 +8,7 @@ import { linkPr } from './classify'
 import { findReviewer } from './architecture'
 import { prGraphiteUrl, prUrl } from './github'
 import { pressApprove, pressMerge, reviewPr, sendNote } from './pr-actions'
-import { draftPanel } from './review-post'
+import { draftPanel, sentPanel } from './review-post'
 import { setDesk } from './state'
 import { CHECK, COLOR, clip, launchFor } from './ui'
 import type { DeskContext } from './ui'
@@ -155,7 +155,9 @@ export function prLinks($: EngineInterface, pr: DeskPr): Action[] {
 export function cardPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr) {
   const reviewer = findReviewer(ctx.agents, pr)
 
-  return draftPanel($, ctx, pr, reviewer && (() => toggleChat($, ctx, reviewer))) ?? reviewPanel($, ctx, pr)
+  const chat = reviewer && (() => toggleChat($, ctx, reviewer))
+
+  return draftPanel($, ctx, pr, chat) ?? sentPanel($, ctx, pr, chat) ?? reviewPanel($, ctx, pr)
 }
 
 export function reviewPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr) {

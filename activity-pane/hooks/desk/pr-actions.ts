@@ -88,7 +88,7 @@ export function postReview($: EngineInterface, pr: DeskPr, event: ReviewEvent) {
     }
     const isPosted = await postDraft($, pr, draft, event, draft.body)
     $.ui.toast(isPosted ? `${EVENTS[event]} posted on #${pr.number} with ${draft.comments.length} inline comments` : `gh could not post the review on #${pr.number}`)
-    if (isPosted) await setDesk($, { openDraft: null })
+    if (isPosted) await setDesk($, { openDraft: null, ...((await readDesk($)).note?.key === `${pr.repo}#${pr.number}` && { note: null }) })
   })
 }
 

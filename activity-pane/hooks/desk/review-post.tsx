@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { openUrl } from '../prs'
 import { hover } from '../sessions'
 
 import { hideDraft, openDraftAt } from './page-scroll'
@@ -69,6 +70,37 @@ export function draftPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr, cha
         {ORDER.map(post)}
       </Box>
       <Text color={COLOR.dim} backgroundColor={bg}>{`Each posts the comment above with its ${draft.comments.length} inline comments as you`}</Text>
+    </Box>
+  )
+}
+
+export function sentPanel($: EngineInterface, ctx: DeskContext, pr: DeskPr, chat?: () => void) {
+  const sent = ctx.sent[`${pr.repo}#${pr.number}`]
+  if (sent === undefined) return undefined
+  const { Box, Text } = ctx.ui
+  const bg = COLOR.pane
+  const key = `${pr.repo}#${pr.number}`
+  const when = new Date(sent.at).toTimeString().slice(0, 5)
+  const link = (id: string, label: string, color: string, onPress: () => unknown) => {
+    const { Button } = ctx.ui
+    return (
+      <Button key={`sent:${key}:${id}`} plain hover={hover(`sent:${key}:${id}`)} onPress={onPress}>
+        <Text color={color} backgroundColor={bg}>{label}</Text>
+      </Button>
+    )
+  }
+
+  return (
+    <Box flexDirection="column" borderStyle="round" borderColor={COLOR.border} backgroundColor={bg} paddingX={1} marginTop={1}>
+      <Text backgroundColor={bg}>
+        <Text bold color={COLOR.green} backgroundColor={bg}>{'✓ Your review is posted · '}</Text>
+        <Text color={TONE[sent.event]} backgroundColor={bg}>{EVENTS[sent.event]}</Text>
+        <Text color={COLOR.dim} backgroundColor={bg}>{` · ${sent.comments} inline · ${when}`}</Text>
+      </Text>
+      <Box flexDirection="row" gap={2}>
+        {link('github', 'see it on GitHub ↗', COLOR.blue, () => openUrl($, `https://github.com/${pr.repo}/pull/${pr.number}`))}
+        {chat && link('chat', 'chat with review', COLOR.purple, chat)}
+      </Box>
     </Box>
   )
 }

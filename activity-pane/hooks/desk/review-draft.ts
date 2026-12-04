@@ -10,11 +10,13 @@ export type ReviewEvent = keyof typeof EVENTS
 const KEPT = ['path', 'line', 'side', 'start_line', 'start_side', 'body'] as const
 
 export type InlineComment = { path: string; line: number | null; body: string; fields: Record<string, unknown> }
+export type SentReview = { event: ReviewEvent; at: number; comments: number }
 export type ReviewDraft = { body: string; comments: InlineComment[]; commitId: string | null; suggested: ReviewEvent | null; isEdited: boolean }
 
 const draftDir = (home: string): string => `${home}/.claude/cache/desk-reviews`
 const draftName = (pr: DeskPr): string => `${pr.repo.replace('/', '__')}__${pr.number}.json`
 export const draftPath = (home: string, pr: DeskPr): string => `${draftDir(home)}/${draftName(pr)}`
+const sentName = (pr: DeskPr): string => draftName(pr).replace(/\.json$/, '.sent')
 export const isStale = (draft: ReviewDraft, pr: DeskPr): boolean => draft.commitId !== null && pr.head !== undefined && draft.commitId !== pr.head
 export const withNote = (note: string, body: string): string => (note.trim() === '' ? body : `${note.trim()}\n\n${body}`)
 export const postArgs = (pr: DeskPr, path: string): string[] => ['api', '--method', 'POST', `repos/${pr.repo}/pulls/${pr.number}/reviews`, '--input', path]
@@ -91,6 +93,19 @@ export async function editDraft($: EngineInterface, pr: DeskPr): Promise<void> {
   $.ui.toast(ran.exitCode === 0 ? 'Opened in your editor: save, and the desk shows your changes' : `Could not open ${path}`)
 }
 
+export async function readSent($: EngineInterface, prs: DeskPr[]): Promise<Record<string, SentReview>> {
+  const home = await homeDir($)
+  const names = new Set(await $.fs.list(draftDir(home)).then(entries => entries.map(one => one.name), () => [] as string[]))
+  const found = await Promise.all(
+    prs.filter(pr => names.has(sentName(pr))).map(async (pr): Promise<[string, SentReview | null]> => {
+      const raw = await $.fs.read(`${draftDir(home)}/${sentName(pr)}`).then(text => JSON.parse(String(text)), () => null)
+      return [`${pr.repo}#${pr.number}`, raw && Object.hasOwn(EVENTS, raw.event) && typeof raw.at === 'number' ? { event: raw.event, at: raw.at, comments: Number(raw.comments) || 0 } : null]
+    }),
+  )
+
+  return Object.fromEntries(found.filter((one): one is [string, SentReview] => one[1] !== null))
+}
+
 export async function readDrafts($: EngineInterface, prs: DeskPr[]): Promise<Record<string, ReviewDraft>> {
   const home = await homeDir($)
   const names = new Set(await $.fs.list(draftDir(home)).then(entries => entries.map(one => one.name), () => [] as string[]))
@@ -108,6 +123,7 @@ export async function postDraft($: EngineInterface, pr: DeskPr, draft: ReviewDra
   const isPosted = (await gh($, postArgs(pr, payload))) !== null
   await $.fs.remove(payload).catch(() => undefined)
   if (isPosted) {
+    await $.fs.write(`${draftDir(await homeDir($))}/${sentName(pr)}`, JSON.stringify({ event, at: Date.now(), comments: draft.comments.length }))
     await $.fs.rename(path, path.replace(/\.json$/, '.posted'))
     await $.fs.rename(editPath(await homeDir($), pr), path.replace(/\.json$/, '.posted.md')).catch(() => undefined)
   }

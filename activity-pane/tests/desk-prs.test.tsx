@@ -391,6 +391,10 @@ test('a review draft shows as ready, opens in the card, edits in the editor, and
   expect(edit in f.files).toBe(false)
   expect('/home/u/.claude/cache/desk-reviews/acme__app__12.posted' in f.files).toBe(true)
   expect('/home/u/.claude/cache/desk-reviews/acme__app__12.posted.md' in f.files).toBe(true)
+  expect(JSON.parse(f.files['/home/u/.claude/cache/desk-reviews/acme__app__12.sent']!)).toMatchObject({ event: 'REQUEST_CHANGES', comments: 1 })
+  await ui.press({ key: 'open-pr' })
+  expect(await hasText(ui, /✓ Your review is posted/)).toBe(true)
+  expect(await keys(ui)).toContain('sent:acme/app#12:github')
   await ui.unmount()
 })
 

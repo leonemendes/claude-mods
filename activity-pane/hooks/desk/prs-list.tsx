@@ -142,7 +142,7 @@ export function prsTab($: EngineInterface, ctx: DeskContext): Tab {
             const actions = prActions($, ctx, pr)
             const reviewer = findReviewer(ctx.agents, pr)
             const archActions = arch === 'unsynced' ? syncAction($, ctx, pr) : []
-            const tag = ctx.drafts[prKey(pr)] ? { text: '◆ review ready', color: COLOR.green } : reviewer === undefined ? undefined : reviewTag(ctx, reviewer)
+            const tag = ctx.drafts[prKey(pr)] ? { text: '◆ review ready', color: COLOR.green } : ctx.sent[prKey(pr)] ? { text: '✓ review posted', color: COLOR.green } : reviewer === undefined ? undefined : reviewTag(ctx, reviewer)
             const built = { ...prCard(ctx, pr, arch, depth), trail: tag && <Text color={tag.color}>{tag.text}</Text>, trailWidth: tag?.text.length, actions: arch === undefined ? [...actions, ...prSide($, ctx, pr)] : archActions, side: prLinks($, pr).map(link => ({ ...link, kind: 'link' as const })), panel: cardPanel($, ctx, pr), below: noteBox($, ctx, pr) }
 
             return card(ctx, built, built.id === current, () => (built.id === current ? open(pr)() : setDesk($, { cursor: built.id })))

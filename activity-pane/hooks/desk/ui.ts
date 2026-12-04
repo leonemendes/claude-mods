@@ -2,7 +2,7 @@ import type { EngineInterface, RenderInput, CommandInfo } from 'claude-code'
 
 import type { ProjectModel } from './model'
 import { runFlags } from './config'
-import type { ReviewDraft } from './review-draft'
+import type { ReviewDraft, SentReview } from './review-draft'
 import type { DeskData, DeskProject, DeskUi, LinkedAgent, ReviewFinding, RunKind, RunSetting } from './types'
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>
@@ -16,6 +16,7 @@ export type DeskContext = {
   agents: LinkedAgent[]
   reviews: Record<string, ReviewFinding[] | null>
   drafts: Record<string, ReviewDraft>
+  sent: Record<string, SentReview>
   commands: CommandInfo[]
   unlinked: LinkedAgent[]
   launch: string[]

@@ -15,7 +15,7 @@ import { CONFIG_FILE, layoutFor } from './config'
 import { knowledgeOf, knowledgeTab } from './knowledge-view'
 import { knowledgeCount } from './knowledge'
 import { managerTab, waitingCount } from './manager-view'
-import { readDrafts } from './review-draft'
+import { readDrafts, readSent } from './review-draft'
 import { pageOffset, setPaged } from './page-scroll'
 import { settingsTab } from './settings'
 import { loadTodos, openCount, todosTab } from './todos'
@@ -222,6 +222,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
   const isRepoFound = state.confirm === null || repo === undefined || (await pathExists($, repo.path))
   const mainWidth = layout === 'columns' ? width - SIDE - GUTTER : width
   const drafts = current ? await readDrafts($, models[current.name]!.openPrs) : {}
+  const sent = current ? await readSent($, models[current.name]!.openPrs) : {}
   const ctx =
     current &&
     ({
@@ -231,6 +232,7 @@ export async function deskPane($: EngineInterface, e: RenderInput<'Pane'>) {
       state,
       reviews,
       drafts,
+      sent,
       commands: await slashCommands($),
       project: current,
       model: models[current.name]!,
