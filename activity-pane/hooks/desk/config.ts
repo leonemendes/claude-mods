@@ -50,7 +50,7 @@ export function parseConfig(text: string, home = ''): ConfigResult {
     return [{ name: one.name, repos, linear: strings(one.linear) }]
   })
 
-  return { config: { projects: parsed, launch: strings((raw as { launch?: unknown }).launch).map(arg => expandHome(arg, home)), runs: parseRuns((raw as { runs?: unknown }).runs), managerDiffs: (raw as { managerDiffs?: unknown }).managerDiffs === true } }
+  return { config: { projects: parsed, launch: strings((raw as { launch?: unknown }).launch).map(arg => expandHome(arg, home)), runs: parseRuns((raw as { runs?: unknown }).runs), managerDiffs: (raw as { managerDiffs?: unknown }).managerDiffs === true, githubLogins: strings((raw as { githubLogins?: unknown }).githubLogins) } }
 }
 
 export async function homeDir($: EngineInterface): Promise<string> {

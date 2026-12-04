@@ -369,3 +369,18 @@ test('desk-tagged names keep their meaning: a tagged review is a review, a tagge
   expect(isWorkChat('desk · code · ACME-12')).toBe(true)
   expect(isWorkChat('code · ACME-12')).toBe(true)
 })
+
+test('githubLogins in the desk config count as me, beside the gh accounts', async ($, on) => {
+  const { f, calls } = managerFakes(on, {})
+  f.files[CONFIG_PATH] = JSON.stringify({ ...JSON.parse(config()), githubLogins: ['kim'] })
+  const base = f.run
+  f.run = argv => {
+    const args = ghArgs(argv) ?? []
+    if (args[0] === 'pr' && args[1] === 'list' && args.includes('open') && !args.includes('--search')) return { exitCode: 0, stdout: JSON.stringify([prJson(10, { headRefOid: 'b2', author: { login: 'kim' } })]) }
+    return base(argv)
+  }
+  const ui = await mountLoaded($, f)
+  await wait(80)
+  expect(JSON.parse(calls[0].prompt).prs.find((one: any) => one.ref === 'pr:acme/app#10').mine).toBe(true)
+  await ui.unmount()
+})
