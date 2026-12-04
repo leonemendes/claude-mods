@@ -5,6 +5,7 @@ import { loadConfig } from './config'
 import { archStates, mainCheckout, mapUrl } from './architecture'
 import { ghLogins, listMentionPrs, listMergedPrs, listOpenPrs } from './github'
 import { getIssue, listIssues, whoEmail } from './linear'
+import { updateManagers } from './manager'
 import { buildProject } from './model'
 import { readData, setData, setNeeds } from './state'
 import { storedSubjects } from './subject'
@@ -63,7 +64,9 @@ export async function refreshDesk($: EngineInterface): Promise<void> {
     if ('config' in config) {
       const data = await readData($)
       const agents = await currentAgents($, data, false)
-      await setNeeds($, config.config.projects.reduce((sum, project) => sum + buildProject(project, data, agents).needs, 0))
+      const models = Object.fromEntries(config.config.projects.map(project => [project.name, buildProject(project, data, agents)]))
+      await setNeeds($, Object.values(models).reduce((sum, model) => sum + model.needs, 0))
+      await updateManagers($, config.config.projects, models, agents, config.config.runs)
     }
   } finally {
     isRunning = false

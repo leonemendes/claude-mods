@@ -4,14 +4,13 @@ import { hover } from '../sessions'
 
 import { cursorId } from './card'
 import type { Tab } from './card'
-import { EFFORTS, MODELS, RUN_KINDS, saveRun } from './config'
+import { EFFORTS, FALLBACK, MODELS, RUN_KINDS, saveRun } from './config'
 import { setData, setDesk, withBusy } from './state'
 import { COLOR, clip } from './ui'
 import type { DeskContext } from './ui'
 import type { RunKind, RunSetting } from './types'
 
-const LABEL: Record<RunKind, string> = { review: 'Review a PR', act: 'Code an issue', sync: 'Architecture sync', classify: 'Classify subjects' }
-const FALLBACK: Partial<Record<RunKind, string>> = { classify: 'haiku' }
+const LABEL: Record<RunKind, string> = { review: 'Review a PR', act: 'Code an issue', sync: 'Architecture sync', classify: 'Classify subjects', manager: 'Project manager' }
 const DEFAULT = 'default'
 const NAME_WIDTH = 26
 const MODEL_WIDTH = 20
@@ -51,7 +50,7 @@ export function settingsTab($: EngineInterface, ctx: DeskContext): Tab {
   const entries = RUN_KINDS.map(kind => ({ id: `run:${kind}`, open: () => toggle($, ctx, kind, 'model') }))
   const current = cursorId(entries, ctx.state.cursor)
   const selected = RUN_KINDS.find(kind => `run:${kind}` === current) ?? RUN_KINDS[0]!
-  const fallback = (kind: RunKind, field: keyof RunSetting): string => (field === 'model' && FALLBACK[kind] ? `${DEFAULT} · ${FALLBACK[kind]}` : DEFAULT)
+  const fallback = (kind: RunKind, field: keyof RunSetting): string => (FALLBACK[kind]?.[field] ? `${DEFAULT} · ${FALLBACK[kind][field]}` : DEFAULT)
   const shown = (kind: RunKind, field: keyof RunSetting): string => ctx.runs[kind]?.[field] ?? fallback(kind, field)
   const value = (kind: RunKind, field: keyof RunSetting) => {
     const isOpen = ctx.state.picker === pickerOf(kind, field)
