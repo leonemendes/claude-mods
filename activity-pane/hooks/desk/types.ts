@@ -52,10 +52,10 @@ export type ReviewFinding = { severity: string; text: string }
 export type ChatLine = { role: 'you' | 'agent'; text: string; isQueued?: boolean }
 
 export type ManagerItem = { ref: string; title: string; why: string }
-export type ManagerSummary = { objective: string; waiting: ManagerItem[]; moving: ManagerItem[]; blocked: ManagerItem[]; next: string[] }
+export type ManagerSummary = { objective: string; waiting: ManagerItem[]; moving: ManagerItem[]; blocked: ManagerItem[]; next: string[]; learned?: string[] }
 export type ManagerEntry = { hash: string; at: number; summary: ManagerSummary | null; error: string | null; pack?: ManagerPack; fullAt?: number }
 export type PackItem = { ref: string } & Record<string, unknown>
-export type ManagerPack = { project: string; issues: PackItem[]; prs: PackItem[]; reviews: PackItem[]; chats: PackItem[]; todos: string[] }
+export type ManagerPack = { project: string; issues: PackItem[]; prs: PackItem[]; reviews: PackItem[]; chats: PackItem[]; todos: string[]; knowledge: string }
 export type ChatReport = { sessionId: string; name: string; at: number; goal: string; done: string; now: string; waiting: string }
 
 export type LinkedAgent = Agent & { issue: string | null; needs: string | null; detail: string | null; tokens: number | null }
@@ -73,13 +73,14 @@ export type DeskData = {
   map: string | null
   subjects: Record<string, string>
   manager: Record<string, ManagerEntry>
+  knowledge: Record<string, string>
   at: number | null
   isLoading: boolean
 }
 
 export type DeskUi = {
   project: string | null
-  tab: 'issues' | 'prs' | 'agents' | 'todos' | 'manager' | 'all-todos' | 'this-chat' | 'chat-compass' | 'settings'
+  tab: 'issues' | 'prs' | 'agents' | 'todos' | 'manager' | 'knowledge' | 'all-todos' | 'this-chat' | 'chat-compass' | 'settings'
   selected: string | null
   cursor: string | null
   confirm: string | null
@@ -101,4 +102,5 @@ export type DeskUi = {
   isClassifying: boolean
   classifyError: string | null
   returnTab: 'manager' | null
+  managerNote: { ref: string; text: string } | null
 }
